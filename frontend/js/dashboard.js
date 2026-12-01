@@ -134,3 +134,93 @@ async function addEmployee(event) {
         saveButton.textContent = "Save Employee";
     }
 }
+
+/* ========================================
+   ACCESS LOGS
+   ======================================== */
+
+// Retrieve authentication history from FastAPI
+async function loadAccessLogs() {
+    const tableBody = document.getElementById("logs-table-body");
+    const totalLogs = document.getElementById("total-logs");
+    const logsStatus = document.getElementById("logs-status");
+
+    if (!tableBody) {
+        return;
+    }
+
+    try {
+        const response = await fetch(`${API_BASE_URL}/logs`);
+
+        if (!response.ok) {
+            throw new Error(`HTTP error: ${response.status}`);
+        }
+
+        const logs = await response.json();
+
+        // Clear the table
+        tableBody.replaceChildren();
+
+        // Update the dashboard count
+        totalLogs.textContent = logs.length;
+
+        // Display a message when no logs exist
+        if (logs.length === 0) {
+            const row = tableBody.insertRow();
+            const cell = row.insertCell();
+
+            cell.colSpan = 4;
+            cell.textContent =
+                "No authentication attempts recorded yet.";
+
+            logsStatus.textContent =
+                "Waiting for the Raspberry Pi camera system.";
+
+            return;
+        }
+
+        // Display each authentication attempt
+        logs.forEach(log => {
+            const row = tableBody.insertRow();
+
+            const timestamp = log.attempted_at
+                ? new Date(log.attempted_at).toLocaleString()
+                : "Unknown";
+
+            const values = [
+                log.name || "Unknown User",
+                log.access_result,
+                log.reason || "No reason provided",
+                timestamp
+            ];
+
+            values.forEach(value => {
+                const cell = row.insertCell();
+                cell.textContent = value;
+            });
+        });
+
+        logsStatus.textContent =
+            "Displaying the latest authentication records.";
+
+    } catch (error) {
+        console.error("Error loading access logs:", error);
+
+        tableBody.replaceChildren();
+
+        const row = tableBody.insertRow();
+        const cell = row.insertCell();
+
+        cell.colSpan = 4;
+        cell.textContent =
+            "Unable to load authentication history.";
+
+        totalLogs.textContent = "—";
+
+        logsStatus.textContent =
+            "Check that the FastAPI server is running.";
+    }
+}
+
+// Load logs when the dashboard opens
+document.addEventListener("DOMContentLoaded", loadAccessLogs);

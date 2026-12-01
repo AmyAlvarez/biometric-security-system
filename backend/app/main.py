@@ -1,5 +1,8 @@
 
-"""FastAPI entry point for the Biometric Security System."""
+"""
+FastAPI entry point
+Biometric Security System
+"""
 
 from pathlib import Path
 
@@ -7,28 +10,37 @@ from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.app.routes import users
+from backend.app.routes import users, logs, auth
 
-app = FastAPI(title="Biometric Security System API")
+app = FastAPI(
+    title="Biometric Security System API"
+)
 
-# Find the frontend folder
+# Project directories
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
 
-# Serve HTML, CSS, and JavaScript
+# Serve frontend website files
 app.mount(
     "/frontend",
     StaticFiles(directory=FRONTEND_DIR),
-    name="frontend",
+    name="frontend"
 )
+
 
 @app.get("/")
 def home():
-    return RedirectResponse(url="/frontend/dashboard/index.html")
+    return RedirectResponse(
+        url="/frontend/dashboard/index.html"
+    )
+
 
 @app.get("/health")
 def health():
     return {"status": "ok"}
 
-# Register API endpoints
+
+# API routes
 app.include_router(users.router)
+app.include_router(logs.router)
+app.include_router(auth.router)

@@ -128,25 +128,38 @@
 
         </section>
 
-        <!-- Access Logs Section -->
-        <section id="logs">
-            <h2>Access Logs</h2>
-            <p>
-                Authentication history will appear here
-                when access logging is connected.
-            </p>
-        </section>
+<!-- Access Logs Section -->
+<section id="logs">
+    <h2>Access Logs</h2>
 
-    </main>
+    <p>
+        View authentication attempts recorded by
+        the Biometric Security System.
+    </p>
 
-    <!-- Footer -->
-    <footer>
-        <p>Biometric Security System - CSE 2410</p>
-        <p>Dashboard Prototype</p>
-    </footer>
+    <div class="logs-table-container">
+        <table id="logs-table">
+            <thead>
+                <tr>
+                    <th>Employee</th>
+                    <th>Result</th>
+                    <th>Reason</th>
+                    <th>Date & Time</th>
+                </tr>
+            </thead>
 
-    <!-- Dashboard JavaScript -->
-    <script src="../js/dashboard.js" defer></script>
+            <tbody id="logs-table-body">
+                <tr>
+                    <td colspan="4">
+                        Loading authentication history...
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
 
+    <p id="logs-status" role="status"></p>
+</section>
+ <script src="../js/dashboard.js" defer></script>
 </body>
 </html>
