@@ -4,3 +4,6 @@ python-multipart
 sqlalchemy
 opencv-python
 numpy
+pymsql
+python-dotenv
+email-validator

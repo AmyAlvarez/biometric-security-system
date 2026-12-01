@@ -1,1 +1,152 @@
-<!-- Admin dashboard: manage users, view logs. (Issue: Admin Dashboard to Manage Users) -->
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Biometric Security System - Dashboard</title>
+
+    <link rel="stylesheet" href="../css/styles.css">
+</head>
+
+<body>
+
+    <!-- Website Header -->
+    <header class="site-header">
+        <h1>Biometric Security System</h1>
+        <p>Security Management Dashboard</p>
+    </header>
+
+    <!-- Navigation -->
+    <nav class="navigation">
+        <a href="#overview">Dashboard</a>
+        <a href="#users">Manage Users</a>
+        <a href="#logs">Access Logs</a>
+    </nav>
+
+    <main>
+
+        <!-- Overview Section -->
+        <section id="overview">
+            <h2>Dashboard Overview</h2>
+
+            <div class="stats-container">
+                <div class="stat-card">
+                    <h3>Total Users</h3>
+                    <p id="total-users">—</p>
+                </div>
+
+                <div class="stat-card">
+                    <h3>Active Users</h3>
+                    <p id="active-users">—</p>
+                </div>
+
+                <div class="stat-card">
+                    <h3>Access Logs</h3>
+                    <p id="total-logs">—</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- User Management Section -->
+        <section id="users">
+            <h2>Authorized Users</h2>
+            <p>Manage registered employees and their permissions.</p>
+
+            <!-- Add New Employee Form -->
+            <details class="user-form-panel">
+                <summary>Add New Employee</summary>
+
+                <form id="add-user-form">
+                    <h3>Register New Employee</h3>
+
+                    <label for="first-name">First Name</label>
+                    <input
+                        type="text"
+                        id="first-name"
+                        required
+                    >
+
+                    <label for="last-name">Last Name</label>
+                    <input
+                        type="text"
+                        id="last-name"
+                        required
+                    >
+
+                    <label for="employee-email">Email</label>
+                    <input
+                        type="email"
+                        id="employee-email"
+                        required
+                    >
+
+                    <label for="employee-id">Employee ID</label>
+                    <input
+                        type="text"
+                        id="employee-id"
+                        required
+                    >
+
+                    <label for="permission-id">Access Level</label>
+                    <select id="permission-id" required>
+                        <option value="">Select Access Level</option>
+                        <option value="1">Basic Access</option>
+                        <option value="2">Restricted Access</option>
+                        <option value="3">Administrator</option>
+                    </select>
+
+                    <button
+                        type="submit"
+                        id="save-employee"
+                    >
+                        Save Employee
+                    </button>
+                </form>
+            </details>
+
+            <!-- Employee Table -->
+            <table id="users-table">
+                <thead>
+                    <tr>
+                        <th>Employee ID</th>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Access Level</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+
+                <!-- JavaScript will fill this automatically -->
+                <tbody id="users-table-body">
+                    <tr>
+                        <td colspan="5">Loading employees...</td>
+                    </tr>
+                </tbody>
+            </table>
+
+        </section>
+
+        <!-- Access Logs Section -->
+        <section id="logs">
+            <h2>Access Logs</h2>
+            <p>
+                Authentication history will appear here
+                when access logging is connected.
+            </p>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <p>Biometric Security System - CSE 2410</p>
+        <p>Dashboard Prototype</p>
+    </footer>
+
+    <!-- Dashboard JavaScript -->
+    <script src="../js/dashboard.js" defer></script>
+
+</body>
+</html>
