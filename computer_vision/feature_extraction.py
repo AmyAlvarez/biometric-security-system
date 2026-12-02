@@ -1,29 +1,40 @@
-# compares a feature vector w stored profiles
 from pathlib import Path
+import cv2
 import numpy as np
 
-DEFAULT_THRESHOLD = 0.36  # same val as MATCH_THRESHOLD @ backend/app/config.py
+MODELS_DIR = Path(__file__).resolve().parent / "models"
+DETECTOR_MODEL = MODELS_DIR / "face_detection_yunet_2023mar.onnx"
+RECOGNIZER_MODEL = MODELS_DIR / "face_recognition_sface_2021dec.onnx"
 
-def similarity(a, b):
-    return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
+MIN_DETECTION_SCORE = 0.8
+MIN_FACE_SIZE = 80
 
-def match(vector, profiles, threshold=DEFAULT_THRESHOLD):
-    # profiles is user_id vector, returns user_id, score, or none, best_score
-    best_id, best_score = None, 0.0
-    for user_id, stored in profiles.items():
-        score = similarity(vector, stored)
-        if best_id is None or score > best_score:
-            best_id, best_score = user_id, score
-    if best_score < threshold:
-        return None, best_score
-    return best_id, best_score
+class FaceExtractor:
+    def __init__(self, detector_model=DETECTOR_MODEL, recognizer_model=RECOGNIZER_MODEL):
+        for model in (detector_model, recognizer_model):
+            if not Path(model).exists():
+                raise FileNotFoundError(f"Missing model file: {model} (see models/README.md)")
+        self.detector = cv2.FaceDetectorYN.create(
+            str(detector_model), "", (320, 320), MIN_DETECTION_SCORE
+        )
+        self.recognizer = cv2.FaceRecognizerSF.create(str(recognizer_model), "")
 
-def save_profile(vector, path):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    np.save(path, np.asarray(vector, dtype=np.float32))
-    return str(path)
+    def detect_face(self, image):
+        height, width = image.shape[:2]
+        self.detector.setInputSize((width, height))
+        _, faces = self.detector.detect(image)
+        if faces is None:
+            return None
+        face = max(faces, key=lambda f: f[2] * f[3])
+        if min(face[2], face[3]) < MIN_FACE_SIZE:
+            return None
+        return face
 
-def load_profile(path):
-    return np.load(path)
+    def extract(self, image):
+        face = self.detect_face(image)
+        if face is None:
+            return None
+        aligned = self.recognizer.alignCrop(image, face)
+        vector = self.recognizer.feature(aligned).flatten().astype(np.float32)
+        return vector / np.linalg.norm(vector)
 
