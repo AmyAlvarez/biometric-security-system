@@ -1,1 +1,61 @@
-<!-- Admin login page. (Issue: Admin Login for Dashboard) -->
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>User Login - Biometric Security System</title>
+
+    <link rel="stylesheet" href="../css/styles.css">
+</head>
+
+<body>
+
+    <header class="site-header">
+        <h1>Biometric Security System</h1>
+        <p>User Login</p>
+    </header>
+
+    <main>
+        <section id="user-login">
+
+            <h2>User Authentication</h2>
+
+            <p>
+               Welcome to the Biometric Security System.
+               All registered users can log in using facial recognition.
+               Please verify your identity to continue.
+            </p>
+
+            <div class="login-camera">
+                <h3>Facial Recognition</h3>
+                <p>Camera currently inactive</p>
+            </div>
+
+            <div class="login-controls">
+                <button type="button" id="start-login-scan" disabled>
+                    Start Facial Verification
+                </button>
+            </div>
+
+            <p id="login-status" role="status">
+                Awaiting camera integration.
+                Facial verification is not available yet.
+            </p>
+
+            <p>
+                Administrator access requires successful
+                identity verification and authorization.
+            </p>
+
+        </section>
+    </main>
+
+    <footer>
+        <p>Biometric Security System - CSE 2410</p>
+        <p>Administrator Authentication</p>
+    </footer>
+
+</body>
+</html>

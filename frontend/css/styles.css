@@ -1,1 +1,471 @@
-/* Shared styles for the authentication screen and dashboard */
+
+/* ========================================
+   BIOMETRIC SECURITY SYSTEM
+   Administrative Dashboard Styles
+   ======================================== */
+
+/* Global Settings */
+:root {
+    --navy: #142238;
+    --navy-light: #203651;
+    --blue: #2563eb;
+    --background: #f1f5f9;
+    --white: #ffffff;
+    --text: #1e293b;
+    --muted: #64748b;
+    --border: #e2e8f0;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    font-family: Arial, Helvetica, sans-serif;
+    background-color: var(--background);
+    color: var(--text);
+    line-height: 1.6;
+}
+
+/* ========================================
+   WEBSITE HEADER
+   ======================================== */
+
+.site-header {
+    background-color: var(--navy);
+    color: var(--white);
+    padding: 30px 40px;
+    text-align: center;
+}
+
+.site-header h1 {
+    font-size: 28px;
+    font-weight: bold;
+    margin-bottom: 5px;
+}
+
+.site-header p {
+    color: #cbd5e1;
+    font-size: 15px;
+}
+
+/* ========================================
+   NAVIGATION BAR
+   ======================================== */
+
+.navigation {
+    background-color: var(--navy-light);
+    padding: 15px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px;
+}
+
+.navigation a {
+    color: var(--white);
+    text-decoration: none;
+    padding: 10px 18px;
+    border-radius: 6px;
+    font-size: 15px;
+    transition: background-color 0.2s;
+}
+
+.navigation a:hover {
+    background-color: var(--blue);
+}
+
+.navigation a:focus-visible {
+    outline: 3px solid #93c5fd;
+    outline-offset: 3px;
+}
+
+/* ========================================
+   MAIN DASHBOARD
+   ======================================== */
+
+main {
+    max-width: 1200px;
+    margin: 35px auto;
+    padding: 0 20px;
+}
+
+section {
+    background-color: var(--white);
+    padding: 30px;
+    margin-bottom: 30px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+}
+
+section h2 {
+    font-size: 23px;
+    color: var(--navy);
+    margin-bottom: 20px;
+    border-bottom: 2px solid var(--border);
+    padding-bottom: 12px;
+}
+
+section > p {
+    color: var(--muted);
+    margin-bottom: 20px;
+}
+
+/* ========================================
+   DASHBOARD STATISTICS CARDS
+   ======================================== */
+
+.stats-container {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.stat-card {
+    background-color: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-left: 5px solid var(--blue);
+    border-radius: 10px;
+    padding: 25px;
+    text-align: center;
+    transition: transform 0.2s;
+}
+
+.stat-card:hover {
+    transform: translateY(-3px);
+}
+
+.stat-card h3 {
+    font-size: 16px;
+    color: var(--navy-light);
+    margin-bottom: 12px;
+}
+
+.stat-card p {
+    font-size: 36px;
+    font-weight: bold;
+    color: var(--blue);
+}
+
+/* ========================================
+   AUTHORIZED USERS TABLE
+   ======================================== */
+
+#users-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 20px;
+    font-size: 14px;
+}
+
+#users-table thead {
+    background-color: var(--navy);
+    color: var(--white);
+}
+
+#users-table th {
+    padding: 15px;
+    text-align: left;
+    font-weight: 600;
+}
+
+#users-table td {
+    padding: 15px;
+    border-bottom: 1px solid var(--border);
+}
+
+#users-table tbody tr:nth-child(even) {
+    background-color: #f8fafc;
+}
+
+#users-table tbody tr:hover {
+    background-color: #eff6ff;
+}
+
+#users-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+/* ========================================
+   BUTTONS AND FORMS
+   For future user management features
+   ======================================== */
+
+button,
+.btn {
+    background-color: var(--blue);
+    color: var(--white);
+    padding: 11px 20px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+    transition: background-color 0.2s;
+}
+
+button:hover,
+.btn:hover {
+    background-color: #1d4ed8;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+    outline: 3px solid #93c5fd;
+    outline-offset: 2px;
+}
+
+input,
+select {
+    padding: 11px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 14px;
+    width: 100%;
+    max-width: 400px;
+}
+
+/* ========================================
+   FOOTER
+   ======================================== */
+
+footer {
+    background-color: var(--navy);
+    color: #cbd5e1;
+    text-align: center;
+    padding: 22px;
+    margin-top: 40px;
+    font-size: 13px;
+}
+
+footer p {
+    margin: 4px 0;
+}
+
+/* ========================================
+   RESPONSIVE DESIGN
+   ======================================== */
+
+@media (max-width: 768px) {
+
+    .site-header {
+        padding: 25px 15px;
+    }
+
+    .site-header h1 {
+        font-size: 23px;
+    }
+
+    .navigation {
+        gap: 5px;
+    }
+
+    .navigation a {
+        padding: 9px 12px;
+    }
+
+    main {
+        padding: 0 12px;
+        margin: 20px auto;
+    }
+
+    section {
+        padding: 20px;
+    }
+
+    .stats-container {
+        grid-template-columns: 1fr;
+    }
+
+    #users-table {
+        display: block;
+        overflow-x: auto;
+        white-space: nowrap;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    .stat-card,
+    .navigation a,
+    button {
+        transition: none;
+    }
+}
+
+/* ========================================
+   USER LOGIN PAGE
+   ======================================== */
+
+#user-login {
+    max-width: 600px;
+    margin: 50px auto;
+    padding: 40px;
+    text-align: center;
+}
+
+#user-login h2 {
+    font-size: 25px;
+    color: var(--navy);
+}
+
+#user-login > p {
+    color: var(--muted);
+    margin: 18px 0;
+}
+
+/* Camera Preview Area */
+
+.login-camera {
+    background-color: var(--navy);
+    color: white;
+    border: 2px dashed #94a3b8;
+    border-radius: 12px;
+    min-height: 240px;
+    margin: 25px 0;
+    padding: 25px;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+}
+
+.login-camera h3 {
+    font-size: 20px;
+}
+
+.login-camera p {
+    color: #cbd5e1;
+    font-size: 14px;
+}
+
+/* Facial Verification Button */
+
+.login-controls {
+    margin: 25px 0;
+}
+
+#start-login-scan {
+    width: 100%;
+    max-width: 320px;
+    padding: 15px;
+    font-size: 16px;
+}
+
+#start-login-scan:disabled {
+    background-color: #94a3b8;
+    cursor: not-allowed;
+    opacity: 0.8;
+}
+
+/* Authentication Status Message */
+
+#login-status {
+    background-color: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1e40af;
+    padding: 15px;
+    border-radius: 8px;
+    margin-top: 20px;
+    font-weight: 500;
+}
+
+/* Mobile Layout */
+
+@media (max-width: 600px) {
+    #admin-login {
+        padding: 20px;
+        margin: 20px auto;
+    }
+
+    .login-camera {
+        min-height: 180px;
+    }
+}
+
+/* ========================================
+   ADD NEW EMPLOYEE FORM
+   ======================================== */
+
+/* Form Container */
+.user-form-panel {
+    background-color: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 20px;
+    margin: 20px 0;
+}
+
+/* Add New Employee dropdown */
+.user-form-panel summary {
+    font-size: 17px;
+    font-weight: bold;
+    color: #142238;
+    cursor: pointer;
+    padding: 10px;
+}
+
+/* Organize form vertically */
+#add-user-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 20px;
+    max-width: 500px;
+}
+
+/* Form Heading */
+#add-user-form h3 {
+    font-size: 20px;
+    color: #142238;
+    margin-bottom: 10px;
+}
+
+/* Field Labels */
+#add-user-form label {
+    display: block;
+    font-size: 14px;
+    font-weight: bold;
+    color: #334155;
+    margin-top: 8px;
+}
+
+/* Input Boxes */
+#add-user-form input,
+#add-user-form select {
+    display: block;
+    width: 100%;
+    max-width: none;
+    padding: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background-color: white;
+    font-size: 15px;
+}
+
+/* Save Employee Button */
+#save-employee {
+    margin-top: 15px;
+    padding: 14px;
+    width: 100%;
+    font-size: 15px;
+}
+
+#save-employee:disabled {
+    background-color: #94a3b8;
+    cursor: not-allowed;
+}
