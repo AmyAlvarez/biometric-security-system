@@ -1,15 +1,21 @@
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import time
 
 HOST = "127.0.0.1"
 PORT = 5050                             
-CLASS_DIR = str(Path(__file__).resolve().parent)
-JAVA_LOG = Path(CLASS_DIR) / "java.log"
-JAVA_START_TIMEOUT = 15
-RECONNECT_GRACE = 5
+PROJECT_DIR = Path(__file__).resolve().parents[2]
+WEB_DIR = PROJECT_DIR / "java-web" / "biometric-web"
+JAR = WEB_DIR / "target" / "biometric-web-0.0.1-SNAPSHOT.jar"
+JAVA_LOG = Path(__file__).resolve().parent / "java.log"
+JAVA_START_TIMEOUT = 60
+RECONNECT_GRACE = 30
 REPLY_TIMEOUT = 5
+LEVEL_CHANGE_INTERVAL = 10
+LEVEL_CHANGES = 3
+BUILD_LOCK_PORT = 5051
 
 bridge = None
 reader = None
@@ -18,12 +24,65 @@ key = None
 current_level = 1
 locks = {}
 lock_count = -1
+last_level_change = time.time()
+level_changes = 0
+
+def build_lock_taken():
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        probe.bind((HOST, BUILD_LOCK_PORT))
+        return False
+    except OSError:
+        return True
+    finally:
+        probe.close()
+
+def wait_for_build():
+    print("Another script is building the jar, waiting for it to finish...")
+    while(build_lock_taken()):
+        time.sleep(2)
+    if not JAR.exists():
+        print("The other script's build failed, see java.log")
+        return False
+    return True
+
+def build_jar():
+    lock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        lock.bind((HOST, BUILD_LOCK_PORT))
+    except OSError:
+        lock.close()
+        return wait_for_build()
+    try:
+        if JAR.exists():
+            return True
+        mvn = shutil.which("mvn")
+        if mvn is None:
+            print("Could not find mvn, install Maven or build the jar by hand")
+            return False
+        print("Building the jar, this can take a few minutes (output in java.log)...")
+        try:
+            with open(JAVA_LOG, "a") as log:
+                result = subprocess.run([mvn, "package", "-DskipTests"], cwd=str(WEB_DIR),
+                                        stdout=log, stderr=subprocess.STDOUT)
+        except OSError as e:
+            print("Could not run mvn: " + str(e))
+            return False
+        if result.returncode != 0 or not JAR.exists():
+            print("Build failed, see java.log")
+            return False
+        print("Build finished")
+        return True
+    finally:
+        lock.close()
 
 def start_java():
+    if not JAR.exists() and not build_jar():
+        return
     print("Java is not running, starting it (output in java.log)...")
     try:
-        with open(JAVA_LOG, "a") as log:     # the child keeps its own copy of the handle
-            subprocess.Popen(["java", "-cp", CLASS_DIR, "ControlMain", "--from-python"],
+        with open(JAVA_LOG, "a") as log:
+            subprocess.Popen(["java", "-jar", str(JAR), "--from-python"],
                              stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     except OSError as e:
         print("Could not start Java: " + str(e))
@@ -86,11 +145,11 @@ def refresh_locks(count):
 
 def restore():
     reply = send("UPDATE", camera, current_level, key)
-    if reply == "Success" or reply == "Error already at this access level!":
-        print("Reconnected to the same Java program, still camera " + camera)
-    else:
+    if reply == "Error invalid key!" or reply.startswith("Error: java.lang.ArrayIndexOutOfBoundsException"):
         print("Java was restarted, setting this camera up again")
         setup()
+    else:
+        print("Reconnected to the same Java program, still camera " + camera + " (" + reply + ")")
 
 def reconnect():
     while(1):
@@ -102,8 +161,14 @@ def reconnect():
             print("Lost connection again while reconnecting, retrying...")
             time.sleep(1)
 
-def run_lock_updates():
-    pass
+def run_lock_updates(level):
+    global current_level
+    if level == current_level:
+        return
+    reply = send("UPDATE", camera, level, key)
+    if reply == "Success" or reply == "Error already at this access level!":
+        current_level = level
+    print("Camera " + camera + " access level " + str(level) + ": " + reply)
 
 while(1):
     try:
@@ -116,7 +181,10 @@ while(1):
 
 while(1):
     try:
-        run_lock_updates()
+        if level_changes < LEVEL_CHANGES and time.time() - last_level_change >= LEVEL_CHANGE_INTERVAL:
+            last_level_change = time.time()
+            level_changes += 1
+            run_lock_updates(0 if current_level == 1 else 1)
 
         reply = send("CLOCK", camera)
         if reply.startswith("OK "):

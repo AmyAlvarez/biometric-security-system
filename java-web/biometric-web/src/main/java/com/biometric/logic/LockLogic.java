@@ -1,0 +1,103 @@
+package com.biometric.logic;
+
+import java.util.Vector;
+
+public class LockLogic
+{
+	private Vector<Integer> lockAccessLevel = new Vector<>();
+	private Vector<SecurityLock> locks = new Vector<>();
+	private Vector<LockStatus> status = new Vector<>();
+	private Vector<Integer> lockPins = new Vector<>();
+	private int lockCount = 0;
+
+	public void add(int pin, int level)
+	{
+		locks.add(new SecurityLock(pin));
+		lockAccessLevel.add(level);
+		status.add(LockStatus.CLOSED);
+		lockPins.add(pin);
+		lockCount++;
+	}
+
+	public int getLockCount()
+	{
+		return lockCount;
+	}
+
+	public String getLockList()
+	{
+		if(lockCount == 0)
+		{
+			return "NONE";
+		}
+		String list = "";
+		for(int i=0; i<lockCount; i++)
+		{
+			if(i > 0)
+			{
+				list += ",";
+			}
+			list += lockPins.get(i)+":"+lockAccessLevel.get(i);
+		}
+		return list;
+	}
+	
+	public void updateDatabase()
+	{
+		if(GlobalFlags.lockStates == null)
+		{
+			return;
+		}
+		for(int i=0; i<lockCount; i++)
+		{
+			String state = "UNKNOWN";
+			if(status.get(i) == LockStatus.OPEN)
+			{
+				state = "UNLOCKED";
+			}
+			else if(status.get(i) == LockStatus.CLOSED)
+			{
+				state = "LOCKED";
+			}
+			GlobalFlags.lockStates.saveLockState(lockPins.get(i), state);
+		}
+	}
+	
+	public void updateLocks(int level)
+	{
+		for(int i=0; i<lockCount; i++)
+		{
+			if(level<lockAccessLevel.get(i) && status.get(i)==LockStatus.OPEN)
+			{
+				locks.get(i).close();
+				status.set(i, LockStatus.CLOSED);
+			}
+			else
+			{
+				if(status.get(i)==LockStatus.CLOSED && level>=lockAccessLevel.get(i))
+				{
+					locks.get(i).open();
+					status.set(i, LockStatus.OPEN);
+				}
+			}
+		}
+		updateDatabase();
+	}
+	
+	public void clock()
+	{
+		boolean changePending = false;
+		for(int i=0; i<lockCount; i++)
+		{
+			if(locks.get(i).isBroken() && status.get(i)!=LockStatus.BROKEN)
+			{
+				changePending = true;
+				status.set(i, LockStatus.BROKEN);
+			}
+		}
+		if(changePending)
+		{
+			updateDatabase();
+		}
+	}
+}
