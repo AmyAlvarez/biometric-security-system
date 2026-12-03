@@ -4,6 +4,8 @@ import socket
 import subprocess
 import time
 
+tets_val = 0 
+
 HOST = "127.0.0.1"
 PORT = 5050                             
 PROJECT_DIR = Path(__file__).resolve().parents[2]
@@ -180,6 +182,11 @@ while(1):
         time.sleep(1)
 
 while(1):
+    if tets_val == 0:
+        test_val = 1
+    else:
+        test_val = 0
+    refresh_locks(test_val)
     try:
         if level_changes < LEVEL_CHANGES and time.time() - last_level_change >= LEVEL_CHANGE_INTERVAL:
             last_level_change = time.time()
@@ -196,5 +203,7 @@ while(1):
     except ConnectionError as e:
         print("Lost connection to Java (" + str(e) + "), reconnecting...")
         reconnect()
+        
+        
 
     time.sleep(0.1)
