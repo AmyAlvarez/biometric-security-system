@@ -13,28 +13,23 @@ public class LogAccessPasswordService {
     private final JdbcTemplate jdbcTemplate;
 
     private final BCryptPasswordEncoder passwordEncoder =
-            new BCryptPasswordEncoder();
+        new BCryptPasswordEncoder();
 
-    public LogAccessPasswordService(
-            JdbcTemplate jdbcTemplate) {
-
+    public LogAccessPasswordService(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    // Check the additional password for an already
-    // authenticated website user.
+    // Existing password verification method
     public boolean verifyPassword(
             int authenticatedUserId,
             String password) {
 
         if (authenticatedUserId <= 0 ||
-                password == null ||
-                password.isBlank()) {
+            password == null ||
+            password.isBlank()) {
             return false;
         }
 
-        // Verify the account is active, has an
-        // Access Logs password, and is an Administrator.
         String sql = """
             SELECT c.password_hash
             FROM log_access_credentials c
@@ -54,8 +49,7 @@ public class LogAccessPasswordService {
 
         List<String> hashes = jdbcTemplate.query(
             sql,
-            (rs, rowNum) ->
-                rs.getString("password_hash"),
+            (rs, rowNum) -> rs.getString("password_hash"),
             authenticatedUserId
         );
 
@@ -67,5 +61,13 @@ public class LogAccessPasswordService {
             password,
             hashes.get(0)
         );
+    }
+
+    // Method requested by the integration team
+    public boolean validate(
+            int userID,
+            String adminPassword) {
+
+        return verifyPassword(userID, adminPassword);
     }
 }
