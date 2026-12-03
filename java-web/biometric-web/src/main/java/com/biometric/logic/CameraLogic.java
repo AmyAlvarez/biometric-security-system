@@ -56,6 +56,12 @@ public class CameraLogic
 			{
 				lockControls.add(pin, level);
 				lockControls.updateLocks(userAccessLevel);
+				String sLevel;
+				if(userAccessLevel==0)
+					sLevel = "0";
+				if(userAccessLevel==1)
+					sLevel = "1";
+				AccessLogService.addLog(1, "0:00:0", sLevel);
 				return true;
 			}
 		}
