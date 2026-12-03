@@ -28,8 +28,11 @@ com\biometric\biometric_web\AccessLogService.class
 com\biometric\biometric_web\LogAccessPasswordService.class
 com\biometric\biometric_web\LockStatusController.class
 com\biometric\logic\CredentialsChange.class
+com\biometric\logic\RequestGui.class
 com\biometric\biometric_web\DeviceApiKeyService.class
 com\biometric\logic\CameraLogic.class
+com\biometric\logic\RequestGui$Operation.class
 com\biometric\logic\CredentialsChange$1.class
 com\biometric\logic\LockStatus.class
 com\biometric\biometric_web\LockStatusController$LockStatusUpdate.class
+com\biometric\logic\RequestGui$1.class
