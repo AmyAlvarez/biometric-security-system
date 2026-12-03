@@ -1,5 +1,7 @@
 package com.biometric.logic;
 
+import com.biometric.biometric_web.LogAccessPasswordService;
+
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Dimension;
@@ -37,7 +39,7 @@ public class RequestGui extends JFrame
         LOGS("View logs", "information"),
         USERS("View users", "information"),
         LOCKS("View lock status", "information"),
-        NEW_USER("Add user", "credentials"),
+        NEW_USER("Add user", "new-user"),
         PASSWORD("Change password", "credentials"),
         USERNAME("Change employee ID", "credentials"),
         NAME("Change employee name", "credentials"),
@@ -65,6 +67,12 @@ public class RequestGui extends JFrame
     private final JPasswordField firstValue = new JPasswordField(18);
     private final JPasswordField secondValue = new JPasswordField(18);
     private final char passwordEcho = firstValue.getEchoChar();
+    private final JTextField newFirstName = new JTextField(18);
+    private final JTextField newLastName = new JTextField(18);
+    private final JTextField newEmail = new JTextField(18);
+    private final JTextField newEmployeeId = new JTextField(18);
+    private final JLabel confirmLabel = new JLabel("Confirm new password");
+    private final JPasswordField confirmPassword = new JPasswordField(18);
     private final JTextField lockPin = new JTextField(18);
     private final JTextField interfaceNumber = new JTextField(18);
     private final JTextField securityLevel = new JTextField(18);
@@ -89,20 +97,15 @@ public class RequestGui extends JFrame
         JLabel title = new JLabel("Admin Requests Panel");
         title.setFont(title.getFont().deriveFont(Font.BOLD, 23f));
         heading.add(title, BorderLayout.NORTH);
-        JTextArea notice = message("Still not finished. "
-            + "Admin login not verified, can enter anything and it'll work. "
-            + "Still need to verify database connections/manipulation.");
-        /*
-        JTextArea notice = message("Admin credentials are not verified. "
-            + "Employee edits affect the configured database. "
-            + "Add user and password changes are unavailable; physical lock control is unfinished.");
-        */
+        JTextArea notice = message("Employee changes require an active administrator's employee ID "
+            + "and verification password. New employees start without permissions or face enrollment. "
+            + "Read and lock requests still use prototype authentication.");
         heading.add(notice, BorderLayout.CENTER);
         root.add(heading, BorderLayout.NORTH);
 
         JPanel left = new JPanel(new BorderLayout(0, 12));
         JPanel credentials = form("Administrator");
-        row(credentials, 0, new JLabel("Admin username"), adminUsername);
+        row(credentials, 0, new JLabel("Admin employee ID"), adminUsername);
         row(credentials, 1, new JLabel("Admin password"), adminPassword);
         left.add(credentials, BorderLayout.NORTH);
 
@@ -119,7 +122,14 @@ public class RequestGui extends JFrame
         JPanel changes = form("Credential inputs");
         row(changes, 0, firstLabel, firstValue);
         row(changes, 1, secondLabel, secondValue);
+        row(changes, 2, confirmLabel, confirmPassword);
         forms.add(changes, "credentials");
+        JPanel newUser = form("New employee");
+        row(newUser, 0, new JLabel("First name"), newFirstName);
+        row(newUser, 1, new JLabel("Last name"), newLastName);
+        row(newUser, 2, new JLabel("Email"), newEmail);
+        row(newUser, 3, new JLabel("Employee ID"), newEmployeeId);
+        forms.add(newUser, "new-user");
         JPanel locks = form("New lock");
         row(locks, 0, new JLabel("Pin number"), lockPin);
         row(locks, 1, new JLabel("Interface number"), interfaceNumber);
@@ -206,13 +216,18 @@ public class RequestGui extends JFrame
         secondLabel.setText(nameChange ? "New full name" : idChange ? "New employee ID"
             : "New password");
         ((CardLayout) forms.getLayout()).show(forms, selected.form);
-        boolean supported = selected != Operation.NEW_USER && selected != Operation.PASSWORD;
-        firstValue.setEnabled(supported);
-        secondValue.setEnabled(supported);
-        execute.setEnabled(supported);
-        if (!supported)
-            requestHelp.setText("This operation is not implemented by the current backend. "
-                + "Execute is disabled.");
+        confirmPassword.setText("");
+        confirmLabel.setVisible(passwordChange);
+        confirmPassword.setVisible(passwordChange);
+        forms.revalidate();
+        forms.repaint();
+        if (selected == Operation.NEW_USER)
+            requestHelp.setText("Creates an active employee with no access permissions or face enrollment. "
+                + "Employee ID and email must be unique. Enter real administrator credentials above.");
+        else if (passwordChange)
+            requestHelp.setText("Changes the verification password for the administrator employee ID above. "
+                + "Enter the current password and a different new password of at least 12 characters "
+                + "(at most 72 UTF-8 bytes). This is not a MySQL password change.");
         else if (selected == Operation.NEW_LOCK)
             requestHelp.setText("Use an existing camera interface (numbered from 0) in this process. "
                 + "Pins 1-4 are currently supported and shared across interfaces. "
@@ -226,13 +241,13 @@ public class RequestGui extends JFrame
         else
             requestHelp.setText("This request reads from the configured database. "
                 + "Logs returns up to 100 recent entries. Lock states are reported values.");
-        status.setText(supported ? "Ready — Request Selected: " + selected.label + "." : "Operation unavailable.");
+        status.setText("Ready — Request Selected: " + selected.label + ".");
     }
 
     // Capture and validate inputs on Swing's UI thread before starting background work.
     private Request buildRequest(Operation selected)
     {
-        String username = required(adminUsername.getText().trim(), "Admin username");
+        String username = required(adminUsername.getText().trim(), "Admin employee ID");
         String password = secret(adminPassword, "Admin password");
         switch (selected)
         {
@@ -240,8 +255,19 @@ public class RequestGui extends JFrame
             case USERS: return new InformationRequest(username, password, InfoType.USERS);
             case LOCKS: return new InformationRequest(username, password, InfoType.LOCKS_STATUS);
             case NEW_USER:
+                return new CredentialsChange(username, password,
+                    required(newFirstName.getText().trim(), "First name"),
+                    required(newLastName.getText().trim(), "Last name"),
+                    required(newEmail.getText().trim(), "Email"),
+                    required(newEmployeeId.getText().trim(), "Employee ID"));
             case PASSWORD:
-                throw new IllegalArgumentException("Still need to implement.");
+                String newPassword = secret(secondValue, "New password");
+                LogAccessPasswordService.validateNewPassword(newPassword);
+                if (!newPassword.equals(secret(confirmPassword, "Confirm new password")))
+                    throw new IllegalArgumentException("New passwords must match.");
+                return new CredentialsChange(username, password,
+                    secret(firstValue, "Current password"), newPassword,
+                    CredentialsChangeType.PASSWORD_UPDATE);
             case USERNAME:
                 return new CredentialsChange(username, password,
                     employeeId(firstValue, "Current employee ID"),
@@ -320,10 +346,11 @@ public class RequestGui extends JFrame
             return;
         }
 
-        if (selected == Operation.USERNAME || selected == Operation.NAME)
+        if (selected == Operation.NEW_USER || selected == Operation.PASSWORD
+                || selected == Operation.USERNAME || selected == Operation.NAME)
         {
             int choice = JOptionPane.showConfirmDialog(this,
-                "Apply this employee change to the configured database?",
+                "Apply this change to the configured database?",
                 selected.label, JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
             if (choice != JOptionPane.OK_OPTION) return;
         }
@@ -333,6 +360,7 @@ public class RequestGui extends JFrame
         adminPassword.setText("");
         firstValue.setText("");
         secondValue.setText("");
+        confirmPassword.setText("");
         status.setText("Running — " + selected.label + "…");
 
         // Backend work must not freeze the window while it runs.
@@ -394,7 +422,8 @@ public class RequestGui extends JFrame
     // Open after ControlMain initializes services; share its camera/interface list.
     public static void open()
     {
-        if (GlobalFlags.users == null || GlobalFlags.accessLogs == null || GlobalFlags.lockStates == null)
+        if (GlobalFlags.users == null || GlobalFlags.accessLogs == null || GlobalFlags.lockStates == null
+                || GlobalFlags.passwords == null)
             throw new IllegalStateException("Start the application through ControlMain with --gui.");
         SwingUtilities.invokeLater(() -> new RequestGui().setVisible(true));
     }

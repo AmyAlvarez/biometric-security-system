@@ -44,7 +44,12 @@ public class LogPasswordSetup {
 
         String employeeId = console.readLine(
             "Administrator Employee ID: "
-        ).trim();
+        );
+        if (employeeId == null || employeeId.isBlank()) {
+            System.err.println("Administrator employee ID is required.");
+            return;
+        }
+        employeeId = employeeId.trim();
 
         char[] password = console.readPassword(
             "Create Access Logs password: "
@@ -56,16 +61,18 @@ public class LogPasswordSetup {
 
         if (password == null || confirmation == null) {
             System.err.println("Password input cancelled.");
+            if (password != null) Arrays.fill(password, '\0');
+            if (confirmation != null) Arrays.fill(confirmation, '\0');
             return;
         }
 
-        if (password.length < 5 ||
-            !Arrays.equals(password, confirmation)) {
-
-            System.err.println(
-                "Passwords must match and contain at least 12 characters."
-            );
-
+        try {
+            LogAccessPasswordService.validateNewPassword(new String(password));
+            if (!Arrays.equals(password, confirmation)) {
+                throw new IllegalArgumentException("Passwords must match.");
+            }
+        } catch (IllegalArgumentException error) {
+            System.err.println(error.getMessage());
             Arrays.fill(password, '\0');
             Arrays.fill(confirmation, '\0');
             return;

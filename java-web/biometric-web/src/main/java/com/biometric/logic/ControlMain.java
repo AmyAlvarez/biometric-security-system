@@ -15,11 +15,18 @@ import com.biometric.biometric_web.AccessLogService;
 import com.biometric.biometric_web.LockStatusService;
 import com.biometric.biometric_web.UserService;
 import com.biometric.biometric_web.LogAccessPasswordService;
+import com.biometric.biometric_web.LogPasswordSetup;
 
 public class ControlMain
 {
 	public static void main(String[] args)
 	{
+		// Set the first admin password from a terminal before starting the server/GUI.
+		if (Arrays.asList(args).contains("--setup-log-password"))
+		{
+			LogPasswordSetup.main(new String[0]);
+			return;
+		}
 		boolean startedByPython = Arrays.asList(args).contains("--from-python");
 		boolean showGui = Arrays.asList(args).contains("--gui");
 

@@ -2,90 +2,72 @@ package com.biometric.logic;
 
 public class CredentialsChange extends Request
 {
-	private String newUsername, newPassword;
-	private String oldUsername, oldPassword;
-	private String newName, oldName;
-	private boolean requestValid;
-	private CredentialsChangeType changeRequested;
+    private final String adminEmployeeId;
+    private final String adminPassword;
+    private final String field1;
+    private final String field2;
+    private final CredentialsChangeType changeRequested;
+    private String firstName, lastName, email, employeeId;
 
-	public CredentialsChange(String adminUsername, String adminPassword, String field1, String field2, CredentialsChangeType request)
+    // Retains the existing constructor for password, employee ID, and name changes.
+    public CredentialsChange(String adminEmployeeId, String adminPassword,
+            String field1, String field2, CredentialsChangeType request)
 	{
-		super(adminUsername, adminPassword);
+        super(adminEmployeeId, adminPassword);
+        this.adminEmployeeId = adminEmployeeId;
+        this.adminPassword = adminPassword;
+        this.field1 = field1;
+        this.field2 = field2;
 		changeRequested = request;
-		requestValid = super.validate();
+    }
 
-		switch(changeRequested)
-		{
-			case NEW_USER:
-				newUsername = field1;
-				newPassword = field2;
-				break;
-			case PASSWORD_UPDATE:
-				oldPassword = field1;
-				newPassword = field2;
-				break;
-			case USERNAME_UPDATE:
-				oldUsername = field1;
-				newUsername = field2;
-				break;
-			case NAME_UPDATE:
-				oldName = field1;
-				newName = field2;
-				break;
-			default:
-				requestValid = false;
-				break;
-		}
+    // Adding an employee needs all required users-table fields, rather than a login/password pair.
+    public CredentialsChange(String adminEmployeeId, String adminPassword,
+            String firstName, String lastName, String email, String employeeId)
+    {
+        this(adminEmployeeId, adminPassword, null, null, CredentialsChangeType.NEW_USER);
+        this.firstName = firstName;
+        this.lastName = lastName;
+        this.email = email;
+        this.employeeId = employeeId;
 	}
 
+    @Override
 	public String Execute()
 	{
-		if(!requestValid)
-		{
+        if (changeRequested == null || changeRequested == CredentialsChangeType.INVALID_ADMIN_CERT)
 			return "Invalid Request Type!";
-		}
+        if (GlobalFlags.users == null || GlobalFlags.passwords == null)
+            return "Error database services are not initialized!";
 
 		try
 		{
-			switch(changeRequested)
+            // Check on execution, not form construction, so database work stays off the UI thread.
+            // Request.validate() remains a prototype for information/lock requests; writes use this check.
+            if (!GlobalFlags.passwords.verifyEmployeePassword(adminEmployeeId, adminPassword))
+                return "Invalid Admin Credentials! Use an active administrator employee ID and password.";
+
+            switch (changeRequested)
 			{
 				case NEW_USER:
-					return addUser();
+                    GlobalFlags.users.addUser(firstName, lastName, email, employeeId);
+                    return "User added successfully! No permissions or face enrollment have been assigned.";
 				case PASSWORD_UPDATE:
-					return passwordUpdate();
+                    GlobalFlags.passwords.changePassword(adminEmployeeId, field1, field2);
+                    return "Password updated successfully! Use your new administrator password on the next request.";
 				case USERNAME_UPDATE:
-					return usernameUpdate();
+                    GlobalFlags.users.updateUserID(field1, field2);
+                    return "Successful Update!";
 				case NAME_UPDATE:
-					return nameUpdate();
+                    GlobalFlags.users.updateUser(field1, field2);
+                    return "Successful Update!";
 				default:
 					return "Invalid Request Type!";
 			}
 		}
-		catch (IllegalArgumentException e)
-		{
-			return "Error "+e.getMessage()+"!";
-		}
-	}
-
-	private String addUser()
+        catch (IllegalArgumentException error)
 	{
-		return "Error adding users is not supported yet!";
+            return "Error: " + error.getMessage();
 	}
-
-	private String passwordUpdate()
-	{
-		return "Error password updates are not supported yet!";
-	}
-
-	private String usernameUpdate()
-	{
-		GlobalFlags.users.updateUserID(oldUsername, newUsername);
-		return "Successful Update!";
-	}
-
-	private String nameUpdate()
-	{
-		GlobalFlags.users.updateUser(oldName, newName);
-		return "Successful Update!";
 	}
 }

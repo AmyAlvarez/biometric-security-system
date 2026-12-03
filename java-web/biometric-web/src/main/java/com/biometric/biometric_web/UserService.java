@@ -3,6 +3,7 @@ package com.biometric.biometric_web;
 
 import java.util.List;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +15,39 @@ public class UserService {
 
     public UserService(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
+    }
+
+    // New employees start active, without permissions, face enrollment, or admin credentials.
+    @Transactional
+    public void addUser(String firstName, String lastName, String email, String employeeId) {
+        firstName = requiredText(firstName, "First name", 50);
+        lastName = requiredText(lastName, "Last name", 50);
+        email = requiredText(email, "Email", 100);
+        employeeId = requiredText(employeeId, "Employee ID", 20);
+        validateEmployeeId(employeeId);
+        if (!email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) {
+            throw new IllegalArgumentException("Enter a valid email address");
+        }
+
+        try {
+            jdbcTemplate.update(
+                """
+                INSERT INTO users (first_name, last_name, email, employee_id, is_active)
+                VALUES (?, ?, ?, ?, 1)
+                """,
+                firstName, lastName, email, employeeId
+            );
+        } catch (DuplicateKeyException error) {
+            throw new IllegalArgumentException("Employee ID or email is already in use");
+        }
+    }
+
+    private static String requiredText(String value, String label, int maxLength) {
+        if (value == null || value.isBlank() || value.trim().length() > maxLength) {
+            throw new IllegalArgumentException(label + " is required and must be at most "
+                + maxLength + " characters");
+        }
+        return value.trim();
     }
 
     // Returns all employees and their IDs.
