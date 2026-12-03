@@ -1,11 +1,108 @@
-<project xmlns="http://maven.apache.org/POM/4.0.0">
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <groupId>edu.fit.biometric</groupId>
   <artifactId>lock-controller</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
+  <name>Biometric lockbox - lock controller</name>
+
+  <!--
+    Default build: Pi4J 3.0.3 + GpioD plugin, needs Java 21 (same Java as the Spring web app).
+    If the Pi has Java 25 and the GpioD plugin won't start, build with:  mvn -P pi4j-v4 package
+    (Pi4J 4.0.2 + FFM plugin, needs Java 25).
+  -->
   <properties>
-    <maven.compiler.source>17</maven.compiler.source>
-    <maven.compiler.target>17</maven.compiler.target>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <maven.compiler.release>21</maven.compiler.release>
+    <pi4j.version>3.0.3</pi4j.version>
+    <slf4j.version>2.0.17</slf4j.version>
   </properties>
-  <!-- Add the Pi4J GPIO dependency here once the lock is wired -->
+
+  <dependencies>
+    <dependency>
+      <groupId>com.pi4j</groupId>
+      <artifactId>pi4j-core</artifactId>
+      <version>${pi4j.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-simple</artifactId>
+      <version>${slf4j.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+  </dependencies>
+
+  <profiles>
+    <profile>
+      <id>pi4j-v3</id>
+      <activation><activeByDefault>true</activeByDefault></activation>
+      <dependencies>
+        <dependency>
+          <groupId>com.pi4j</groupId>
+          <artifactId>pi4j-plugin-raspberrypi</artifactId>
+          <version>${pi4j.version}</version>
+        </dependency>
+        <dependency>
+          <groupId>com.pi4j</groupId>
+          <artifactId>pi4j-plugin-gpiod</artifactId>
+          <version>${pi4j.version}</version>
+        </dependency>
+      </dependencies>
+    </profile>
+    <profile>
+      <id>pi4j-v4</id>
+      <properties>
+        <maven.compiler.release>25</maven.compiler.release>
+        <pi4j.version>4.0.2</pi4j.version>
+      </properties>
+      <dependencies>
+        <dependency>
+          <groupId>com.pi4j</groupId>
+          <artifactId>pi4j-plugin-ffm</artifactId>
+          <version>${pi4j.version}</version>
+        </dependency>
+      </dependencies>
+    </profile>
+  </profiles>
+
+  <build>
+    <finalName>lock-controller</finalName>
+    <plugins>
+      <!-- One runnable jar with Pi4J inside: java -jar target/lock-controller.jar -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-shade-plugin</artifactId>
+        <version>3.6.0</version>
+        <executions>
+          <execution>
+            <phase>package</phase>
+            <goals><goal>shade</goal></goals>
+            <configuration>
+              <createDependencyReducedPom>false</createDependencyReducedPom>
+              <transformers>
+                <!-- Pi4J finds its plugins through META-INF/services; these files must be merged -->
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                  <mainClass>edu.fit.biometric.LockController</mainClass>
+                </transformer>
+              </transformers>
+              <filters>
+                <filter>
+                  <artifact>*:*</artifact>
+                  <excludes>
+                    <exclude>module-info.class</exclude>
+                    <exclude>META-INF/*.SF</exclude>
+                    <exclude>META-INF/*.DSA</exclude>
+                    <exclude>META-INF/*.RSA</exclude>
+                  </excludes>
+                </filter>
+              </filters>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
 </project>
