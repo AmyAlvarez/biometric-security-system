@@ -94,6 +94,12 @@ public class LockLogic
 				changePending = true;
 				status.set(i, LockStatus.BROKEN);
 			}
+			else if(status.get(i)==LockStatus.OPEN && !locks.get(i).isOpen())
+			{
+				// SecurityLock closed itself (10 s safety limit); keep our status in step
+				changePending = true;
+				status.set(i, LockStatus.CLOSED);
+			}
 		}
 		if(changePending)
 		{
