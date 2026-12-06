@@ -28,7 +28,7 @@ users and review access logs through a web dashboard.
 
 ### 3. Computer vision (Python)
 
-On the Pi, `scripts/setup_pi.sh` does most of this for you (see the next section). On a laptop:
+On a laptop:
 
 ```sh
 make venv
