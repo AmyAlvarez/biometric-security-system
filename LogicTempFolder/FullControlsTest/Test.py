@@ -134,6 +134,7 @@ def refresh_locks(count):
     global locks, lock_count
     reply = send("LOCKS", camera)
     if reply.startswith("Error"):
+        print(reply)
         lock_count = count 
         return
     locks = {}
