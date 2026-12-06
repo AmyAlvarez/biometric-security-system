@@ -1,4 +1,3 @@
-
 package com.biometric.logic;
 
 import java.time.LocalDateTime;
@@ -11,6 +10,7 @@ import javax.crypto.SecretKey;
 
 public class CameraLogic {
 
+    // Temporary user ID for integration testing.
     private static final int TEST_USER = 1;
 
     private int userAccessLevel;
@@ -82,60 +82,56 @@ public class CameraLogic {
         return false;
     }
 
-    public synchronized String updateLocks(
-            int level,
-            String key) {
+    public synchronized String updateLocks(int level, String key) {
 
-        if (key == null || !key.equals(cameraCode) ||
-            cameraCode == null) {
+        if (cameraCode == null || key == null ||
+            !key.equals(cameraCode)) {
 
             return "Error invalid key!";
         }
 
         if (level == userAccessLevel) {
+
             return "Error already at this access level!";
         }
 
-        // Preserve the existing integration behavior.
-        userAccessLevel = level;
-        lockControls.updateLocks(level);
-
-        // Send the reported event to the remote Spring Boot API.
-        // Do not fall back to a local database on failure.
-        String backendUrl = System.getenv("BACKEND_API_URL");
-
-        if (backendUrl == null || backendUrl.isBlank()) {
+        // Check that the database service is available.
+        if (GlobalFlags.accessLogs == null) {
 
             System.err.println(
-                "BACKEND_API_URL is missing. No remote log submitted."
+                "Access Log service is not connected."
             );
 
-            return "Error: remote logging not configured";
+            return "Error: database service unavailable";
         }
 
         try {
 
-            RemoteAccessLogService remoteLogs =
-                new RemoteAccessLogService();
+            // Preserve existing lock-control behavior.
+            userAccessLevel = level;
+            lockControls.updateLocks(level);
 
-            remoteLogs.addLog(
+            // Save directly through the existing database service.
+            GlobalFlags.accessLogs.addLog(
                 TEST_USER,
                 LocalDateTime.now().toString(),
                 level > 0 ? "1" : "0"
             );
 
-            System.out.println("Remote access log saved.");
+            System.out.println(
+                "Access Log submitted to MySQL service."
+            );
+
+            return "Success";
 
         } catch (Exception e) {
 
             System.err.println(
-                "Remote access log FAILED: " + e.getMessage()
+                "Access Log failed: " + e.getMessage()
             );
 
-            return "Error: remote access log failed";
+            return "Error: access log failed";
         }
-
-        return "Success";
     }
 
     public synchronized String generateKey() throws Exception {
