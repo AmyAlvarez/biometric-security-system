@@ -4,5 +4,6 @@ python-multipart
 sqlalchemy
 opencv-python
 numpy
-pytest
-httpx2
+pymysql
+python-dotenv
+email-validator
