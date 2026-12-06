@@ -19,6 +19,19 @@ public class LockLogic
 		lockCount++;
 	}
 
+	/** True if this access level opens at least one lock (used to decide GRANTED vs DENIED). */
+	public boolean allowsAny(int level)
+	{
+		for(int i=0; i<lockCount; i++)
+		{
+			if(level >= lockAccessLevel.get(i) && status.get(i) != LockStatus.BROKEN)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	public int getLockCount()
 	{
 		return lockCount;

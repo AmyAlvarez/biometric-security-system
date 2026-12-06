@@ -6,7 +6,7 @@ import sys
 import time
 import json
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from computer_vision.camera import Camera
 from computer_vision.feature_extraction import FaceExtractor
@@ -14,7 +14,7 @@ from computer_vision.matching import load_profile, match
 
 HOST = "127.0.0.1"
 PORT = 5050                             
-PROJECT_DIR = Path(__file__).resolve().parents[1]
+PROJECT_DIR = Path(__file__).resolve().parent
 WEB_DIR = PROJECT_DIR / "java-web" / "biometric-web"
 JAR = WEB_DIR / "target" / "biometric-web-0.0.1-SNAPSHOT.jar"
 JAVA_LOG = Path(__file__).resolve().parent / "java.log"
@@ -26,8 +26,12 @@ LEVEL_CHANGES = 3
 BUILD_LOCK_PORT = 5051
 FACES_DIR = PROJECT_DIR / "data" / "faces"
 LEVELS_FILE = PROJECT_DIR / "data" / "levels.json"
+USER_IDS_FILE = PROJECT_DIR / "data" / "user_ids.json"   # name -> users.user_id (written by scripts/enroll.py)
+LOCKS_FILE = PROJECT_DIR / "data" / "locks.json"         # optional {"17": 1}: locks to add at startup
 NO_ACCESS = 0
 MISS_LIMIT = 3
+STABLE_FRAMES = 3          # same result this many frames in a row before it counts as an attempt
+RETRY_DENIED_S = 5         # a denied person still in view is checked again (and counted again) this often
 
 bridge = None
 reader = None
@@ -42,7 +46,14 @@ webcam = None
 extractor = None
 profiles = {}
 levels = {}
+user_ids = {}
 misses = 0
+candidate = None           # identity seen in recent frames (name, or None for an unknown face)
+stable = 0
+NOTHING = object()
+decided = NOTHING          # identity of the last attempt, NOTHING if nobody is in front of the camera
+decided_granted = False
+decided_at = 0.0
 
 def build_lock_taken():
     probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -140,10 +151,10 @@ def setup():
     global camera, key, lock_count
     camera = send("NEW")
     key = send("KEY", camera)
-    print(send("UPDATE", camera, current_level, key))
-    for pin, level in locks.items(): 
-        print(send("ADDLOCK", camera, pin, level))
-    lock_count = -1 
+    reset_decision()
+    for pin, level in locks.items():
+        print(send("ADDLOCK", camera, pin, level, key))
+    lock_count = -1
 
 def refresh_locks(count):
     global locks, lock_count
@@ -178,30 +189,73 @@ def reconnect():
             print("Lost connection again while reconnecting, retrying...")
             time.sleep(1)
 
-def run_lock_updates(level):
-    global current_level
-    if level == current_level:
-        return
-    reply = send("UPDATE", camera, level, key)
-    if reply == "Success" or reply == "Error already at this access level!":
-        current_level = level
-    print("Camera " + camera + " access level " + str(level) + ": " + reply)
+def reset_decision():
+    global current_level, decided, decided_granted, candidate, stable
+    current_level = 0
+    decided = NOTHING
+    decided_granted = False
+    candidate = None
+    stable = 0
 
+def close_locks():
+    # The person left: close everything. Lowering the level is not an access attempt, so it isn't logged.
+    global current_level
+    if current_level != NO_ACCESS:
+        reply = send("UPDATE", camera, NO_ACCESS, key)
+        print("Camera " + camera + " person left, locks closed: " + reply)
+    current_level = NO_ACCESS
+
+def attempt(user, level):
+    # One access attempt. Java decides (lockout, permissions), logs it first, then moves the locks.
+    global current_level, decided, decided_granted, decided_at
+    user_id = user_ids.get(user, 0) if user is not None else 0
+    reply = send("ACCESS", camera, key, user_id, level)
+    decided, decided_at = user, time.time()
+    decided_granted = reply == "GRANTED"
+    current_level = level if decided_granted else NO_ACCESS
+    who = user if user is not None else "unknown face"
+    print("Camera " + camera + " attempt: " + who + " (user " + str(user_id) + ", level " + str(level) + ") -> " + reply)
 
 def load_faces():
-    global profiles, levels
+    global profiles, levels, user_ids, locks
     profiles = {p.stem: load_profile(p) for p in FACES_DIR.glob("*.npy")}
     levels = json.loads(LEVELS_FILE.read_text()) if LEVELS_FILE.exists() else {}
+    user_ids = json.loads(USER_IDS_FILE.read_text()) if USER_IDS_FILE.exists() else {}
+    if LOCKS_FILE.exists():
+        locks = {int(pin): int(level) for pin, level in json.loads(LOCKS_FILE.read_text()).items()}
+    missing = [name for name in profiles if name not in user_ids]
+    print("Loaded " + str(len(profiles)) + " face profile(s)" + (", missing user IDs for: " + ", ".join(missing) if missing else ""))
 
-def detect_level():
-    global misses
+def detect():
+    # Returns (name or None, access level, whether a face was seen) for one camera frame.
     vector = extractor.extract(webcam.capture())
-    user = match(vector, profiles)[0] if vector is not None else None
+    if vector is None:
+        return None, NO_ACCESS, False
+    user = match(vector, profiles)[0]
     if user is None:
+        return None, NO_ACCESS, True
+    return user, levels.get(user, NO_ACCESS), True
+
+def process(user, level, face_seen):
+    global misses, candidate, stable, decided
+    if not face_seen:
         misses += 1
-        return current_level if misses < MISS_LIMIT else NO_ACCESS
+        candidate, stable = None, 0
+        if misses >= MISS_LIMIT and decided is not NOTHING:
+            decided = NOTHING
+            close_locks()
+        return
     misses = 0
-    return levels.get(user, NO_ACCESS)
+    if user == candidate:
+        stable += 1
+    else:
+        candidate, stable = user, 1
+    if stable < STABLE_FRAMES:
+        return
+    same_person = decided is not NOTHING and decided == user
+    retry_denied = same_person and not decided_granted and time.time() - decided_at >= RETRY_DENIED_S
+    if not same_person or retry_denied:
+        attempt(user, level)
 
 def start():
     global webcam, extractor
@@ -221,7 +275,7 @@ def run():
     start()
     while(1):
         try:
-            run_lock_updates(detect_level())
+            process(*detect())
 
             reply = send("CLOCK", camera)
             if reply.startswith("OK "):
