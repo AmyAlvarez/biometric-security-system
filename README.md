@@ -5,36 +5,63 @@ recognition engine (Raspberry Pi) identifies the person, the access control syst
 or denies access, and a Java controller operates the physical lock. Administrators manage
 users and review access logs through a web dashboard.
 
-## Running the demo
+1. **Computer vision (Python).** `main.py` reads frames from the webcam, finds the face with
+   YuNet, turns it into a feature vector with SFace and compares it against the enrolled faces
+   in `data/faces/`. It also checks image quality (too dark, too far, two people, covered face,
+   and so on) and shows a status screen with the live feed and a banner like ACCESS GRANTED or
+   LOCKED OUT.
+2. **Access control and web app (Java, Spring Boot).** It runs the web
+   dashboard on port 8080, and it listens on port 5050 for messages from `main.py`
+   (`ACCESS`, `UPDATE`, `CLOCK`). For each attempt it checks the user's permissions in MySQL,
+   enforces the lockout after too many failures, writes to `access_logs` and drives the lock.
+3. **Lock Hardware.** 
+   
 
-To get FastAPI running, first install the dependencies, then run the command to start FastAPI. All of the following steps can be done with **GNU Make**. 
+## Setup
 
-The first step is to create a virtual environment:
+### 1. Database
+
+
+### 2. Web app (Spring Boot)
+
+
+
+### 3. Computer vision (Python)
+
+On the Pi, `scripts/setup_pi.sh` does most of this for you (see the next section). On a laptop:
+
 ```sh
 make venv
+source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
+make deps
+python3 scripts/download_models.py
 ```
 
-Make can't activate the terminal. Activate the environment with the command:
+The download script puts `face_detection_yunet_2023mar.onnx` and
+`face_recognition_sface_2021dec.onnx` into `computer_vision/models/` and checks that OpenCV can
+load them. You need OpenCV 4.8 or newer. If the script can't reach GitHub or Hugging Face, the
+links are in `computer_vision/models/README.md` and you can download them by hand.
 
-| Shell | Activate |
-|---|---|
-| macOS/Linux bash or zsh | `source .venv/bin/activate` |
-| Windows PowerShell | `.\.venv\Scripts\Activate.ps1` |
-| Windows Command Prompt | `.venv\Scripts\activate.bat` |
-
-Then install the dependencies and start FastAPI:
+Enroll someone (stop `main.py` first, only one program can use the camera):
 
 ```sh
-make deps
-make run
+python3 scripts/enroll.py Equento --user-id 3 --level 1
+python3 scripts/enroll.py --list
+python3 scripts/enroll.py --remove Equento
 ```
 
-To exit the virtual environment, use the command `deactivate`.
+`--user-id` is the person's `user_id` in MySQL, so add them on the dashboard first. Enrollment
+saves `data/faces/<name>.npy`, `data/levels.json` and `data/user_ids.json`.
 
-Other Makefile commands can be found by using `make help`. 
+Run it:
 
-## Dashboard
+```sh
+python3 main.py              # opens the status window if there's a desktop
+python3 main.py --headless   # no window
+```
 
-By default, when the `make run` command is used, the server is set up at `127.0.0.1:8000`.
+Press `q` or Esc in the window to stop. The locks close on exit.
 
-...
+### 4. Raspberry Pi and lock
+
+
