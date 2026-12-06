@@ -216,8 +216,8 @@ def attempt(user, level):
     decided_granted = reply == "GRANTED"
     current_level = level if decided_granted else NO_ACCESS
     who = user if user is not None else "unknown face"
-    print("Camera " + camera + " attempt: " + who + " (user " + str(level) + ", score " + format(last_score, ".2f") + ") -> " + reply)
-
+    print("Camera " + camera + " attempt: " + who + " (user " + str(user_id) + ", level " + str(level) + ", score " + format(last_score, ".2f") + ") -> " + reply)
+    
 def load_faces():
     global profiles, levels, user_ids, locks
     profiles = {p.stem: load_profile(p) for p in FACES_DIR.glob("*.npy")}
