@@ -11,9 +11,8 @@ import javax.crypto.SecretKey;
 
 public class CameraLogic {
 
-    private static final int TEST_USER = 1;
-
     private int userAccessLevel;
+    private final LockoutTracker lockout = LockoutTracker.fromEnvironment();
     private LockLogic lockControls;
     private int connectedInterface;
     private String cameraCode = null;
@@ -82,6 +81,113 @@ public class CameraLogic {
         return false;
     }
 
+    // Bridge command ADDLOCK: Python re-adds the locks it knows about after Java restarts.
+    // Authorized by this camera's key instead of admin credentials (the key is only ever
+    // handed to the Python process that created the camera).
+    public synchronized String restoreLock(int pin, int level, String key) {
+
+        if (!validKey(key)) {
+            return "Error invalid key!";
+        }
+
+        boolean ok = addLock(pin, level, new NewLockRequest(null, null, pin, connectedInterface, level));
+
+        return ok ? "Lock added to pin: " + pin : "Invalid pin number!";
+    }
+
+    // Bridge command ACCESS: one face decision from the camera (Use Cases 3 and 4).
+    //  1. During a lockout every attempt is denied.
+    //  2. The attempt is logged BEFORE any lock changes. If it can't be logged, access is
+    //     denied (fail-secure).
+    //  3. Granted only for a known user (userId > 0) whose level opens at least one lock.
+    //  4. Denials count toward the lockout; a grant resets the count.
+    // Replies: GRANTED | DENIED <n>/<max> | DENIED log-failed | LOCKED_OUT <seconds>
+    public synchronized String access(String key, int userId, int level) {
+
+        if (!validKey(key)) {
+            return "Error invalid key!";
+        }
+
+        long now = System.currentTimeMillis();
+
+        if (lockout.isLockedOut(now)) {
+            applyLevel(0);
+            writeLog(userId, false);
+            return "LOCKED_OUT " + lockout.secondsLeft(now);
+        }
+
+        boolean granted = userId > 0 && level > 0 && lockControls.allowsAny(level);
+
+        if (!writeLog(userId, granted)) {
+            applyLevel(0);
+            return "DENIED log-failed";
+        }
+
+        if (granted) {
+            lockout.recordSuccess();
+            applyLevel(level);
+            return "GRANTED";
+        }
+
+        applyLevel(0);
+
+        if (lockout.recordFailure(now)) {
+            return "LOCKED_OUT " + lockout.secondsLeft(now);
+        }
+
+        return "DENIED " + lockout.getFailures() + "/" + lockout.getMaxFailed();
+    }
+
+    private boolean validKey(String key) {
+        return key != null && cameraCode != null && key.equals(cameraCode);
+    }
+
+    private void applyLevel(int level) {
+        if (level != userAccessLevel) {
+            userAccessLevel = level;
+            lockControls.updateLocks(level);
+        }
+    }
+
+    // Where access attempts are recorded:
+    //  - BACKEND_API_URL (+ PI_API_KEY) set: the remote Spring Boot API (RemoteAccessLogService).
+    //    If that call fails, the attempt is denied; there is no fallback.
+    //  - Not set: the Spring service in this same Java process (ControlMain starts it).
+    //  - Neither available: denied, unless ALLOW_UNLOGGED=1 (bench testing only).
+    // Returns false if the attempt could not be recorded.
+    private boolean writeLog(int userId, boolean granted) {
+
+        String timeStamp = LocalDateTime.now().withNano(0).toString();
+        String result = granted ? "1" : "0";
+        String backendUrl = System.getenv("BACKEND_API_URL");
+
+        try {
+
+            if (backendUrl != null && !backendUrl.isBlank()) {
+                new RemoteAccessLogService().addLog(userId, timeStamp, result);
+                return true;
+            }
+
+            if (GlobalFlags.accessLogs != null) {
+                GlobalFlags.accessLogs.addLog(userId, timeStamp, result);
+                return true;
+            }
+
+            if ("1".equals(System.getenv("ALLOW_UNLOGGED"))) {
+                System.err.println("WARNING: ALLOW_UNLOGGED=1, attempt not recorded (user " + userId + ", " + (granted ? "GRANTED" : "DENIED") + ")");
+                return true;
+            }
+
+            System.err.println("No access log available (set BACKEND_API_URL and PI_API_KEY): denying");
+            return false;
+
+        } catch (Exception e) {
+
+            System.err.println("Access log FAILED, denying: " + e);
+            return false;
+        }
+    }
+
     public synchronized String updateLocks(
             int level,
             String key) {
@@ -96,44 +202,13 @@ public class CameraLogic {
             return "Error already at this access level!";
         }
 
-        // Preserve the existing integration behavior.
-        userAccessLevel = level;
-        lockControls.updateLocks(level);
-
-        // Send the reported event to the remote Spring Boot API.
-        // Do not fall back to a local database on failure.
-        String backendUrl = System.getenv("BACKEND_API_URL");
-
-        if (backendUrl == null || backendUrl.isBlank()) {
-
-            System.err.println(
-                "BACKEND_API_URL is missing. No remote log submitted."
-            );
-
-            return "Error: remote logging not configured";
+        // Only lowering is allowed here (e.g. the person walked away). Opening must go through
+        // ACCESS so the attempt is logged first and the lockout is enforced.
+        if (level > userAccessLevel) {
+            return "Error use ACCESS to raise the access level";
         }
 
-        try {
-
-            RemoteAccessLogService remoteLogs =
-                new RemoteAccessLogService();
-
-            remoteLogs.addLog(
-                TEST_USER,
-                LocalDateTime.now().toString(),
-                level > 0 ? "1" : "0"
-            );
-
-            System.out.println("Remote access log saved.");
-
-        } catch (Exception e) {
-
-            System.err.println(
-                "Remote access log FAILED: " + e.getMessage()
-            );
-
-            return "Error: remote access log failed";
-        }
+        applyLevel(level);
 
         return "Success";
     }

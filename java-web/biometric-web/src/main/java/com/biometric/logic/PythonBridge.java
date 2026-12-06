@@ -92,7 +92,9 @@ public class PythonBridge implements Runnable
 					return ""+GlobalFlags.interfaces.indexOf(newCamera);
 				case "KEY":
 					return camera(cmd[1]).generateKey();
-				case "UPDATE":
+				case "ACCESS":   // ACCESS <camera> <key> <userId> <level>
+					return camera(cmd[1]).access(cmd[2], Integer.parseInt(cmd[3]), Integer.parseInt(cmd[4]));
+				case "UPDATE":   // UPDATE <camera> <level> <key>  (lowering only)
 					return camera(cmd[1]).updateLocks(Integer.parseInt(cmd[2]), cmd[3]);
 				case "CLOCK":
 					CameraLogic c = camera(cmd[1]);
@@ -101,7 +103,8 @@ public class PythonBridge implements Runnable
 				case "LOCKS":
 					return camera(cmd[1]).getLocks();
 				case "ADDLOCK":
-					return new NewLockRequest("", "", Integer.parseInt(cmd[2]), Integer.parseInt(cmd[1]), Integer.parseInt(cmd[3])).Execute();
+					// ADDLOCK <camera> <pin> <level> <key>: restore a known lock, authorized by the camera key
+					return camera(cmd[1]).restoreLock(Integer.parseInt(cmd[2]), Integer.parseInt(cmd[3]), cmd.length > 4 ? cmd[4] : null);
 				case "SHUTDOWN":
 					return "OK";
 				default:

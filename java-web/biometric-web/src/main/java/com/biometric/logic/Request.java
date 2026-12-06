@@ -1,7 +1,5 @@
 package com.biometric.logic;
 
-import java.util.Vector;
-
 abstract class Request
 {
 	private String currentUsername, currentPassword;
@@ -12,24 +10,14 @@ abstract class Request
 		currentPassword = password;
 	}	
 	
+	// Admin check: the username is an employee ID (e.g. EMP001) of an active user with the
+	// Administrator permission, and the password is that user's log-access password.
+	// Same check CredentialsChange uses. Call it from Execute() (background thread), not from a
+	// constructor, because it queries the database.
 	protected boolean validate()
 	{
-		if (1==1)
-			return true;
-		Vector<String> ADMIN_USERNAMES = new Vector<>();
-		Vector<String> ADMIN_PASSWORDS = new Vector<>();
-		
-		int ADMIN_COUNT = ADMIN_USERNAMES.size();
-		
-		for(int i=0; i<ADMIN_COUNT; i++)
-		{
-			if((ADMIN_USERNAMES.get(i)).equals(currentUsername) && (ADMIN_PASSWORDS.get(i)).equals(currentPassword))
-			{
-				return true;
-			}
-		}
-		
-		return false;
+		return GlobalFlags.passwords != null
+			&& GlobalFlags.passwords.verifyEmployeePassword(currentUsername, currentPassword);
 	}
 
 	public abstract String Execute();

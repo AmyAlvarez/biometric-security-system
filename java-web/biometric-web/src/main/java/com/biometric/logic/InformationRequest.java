@@ -12,15 +12,14 @@ public class InformationRequest extends Request
 	{
 		super(username, password);
 		infoRequested = requested;
-		
-		if (!super.validate())
-		{
-			infoRequested=InfoType.INVALID_ADMIN_CERT;
-		}
 	}
 	
 	public String Execute()
 	{
+		if (!super.validate())
+		{
+			infoRequested = InfoType.INVALID_ADMIN_CERT;
+		}
 		switch(infoRequested)
 		{
 			case LOG:

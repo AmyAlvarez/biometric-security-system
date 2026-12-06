@@ -3,7 +3,6 @@ package com.biometric.logic;
 public class NewLockRequest extends Request
 {
 	private int newLockPin;
-	private boolean validAdminCert;
 	private int interfaceSelected;
 	private int securityLevel;
 	
@@ -13,15 +12,13 @@ public class NewLockRequest extends Request
 		newLockPin = pin;
 		interfaceSelected = interfaceNumber;
 		securityLevel = level;
-		
-		validAdminCert = super.validate();
 	}
 	
 	public String Execute()
 	{
-		if(!validAdminCert)
+		if(!super.validate())
 		{
-			return "Invalid Admin Credentials!";
+			return "Invalid Admin Credentials! Use an active administrator employee ID and password.";
 		}
 		
 		boolean success = (GlobalFlags.interfaces.get(interfaceSelected)).addLock(newLockPin, securityLevel, this);
