@@ -16,7 +16,7 @@ JAVA_START_TIMEOUT = 60
 RECONNECT_GRACE = 30
 REPLY_TIMEOUT = 5
 LEVEL_CHANGE_INTERVAL = 10
-LEVEL_CHANGES = 3
+LEVEL_CHANGES = 10
 BUILD_LOCK_PORT = 5051
 
 bridge = None
@@ -191,7 +191,11 @@ while(1):
         if level_changes < LEVEL_CHANGES and time.time() - last_level_change >= LEVEL_CHANGE_INTERVAL:
             last_level_change = time.time()
             level_changes += 1
-            run_lock_updates(0 if current_level == 1 else 1)
+            if current_level==1:
+                current_level = 0;
+            else:
+                current_level = 1;
+            run_lock_updates(current_level)
 
         reply = send("CLOCK", camera)
         if reply.startswith("OK "):
