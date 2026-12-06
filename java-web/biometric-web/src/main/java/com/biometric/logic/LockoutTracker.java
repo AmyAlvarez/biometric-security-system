@@ -68,6 +68,11 @@ public class LockoutTracker
 		lockedUntil = 0;
 	}
 
+	public synchronized long getLockedUntil()
+	{
+		return lockedUntil;
+	}
+
 	public synchronized int getFailures()
 	{
 		return failed;

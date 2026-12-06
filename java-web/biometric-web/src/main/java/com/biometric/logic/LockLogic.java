@@ -32,6 +32,19 @@ public class LockLogic
 		return false;
 	}
 
+	/** True if any lock's solenoid is energized right now (drives the green LED). */
+	public boolean anyOpen()
+	{
+		for(int i=0; i<lockCount; i++)
+		{
+			if(locks.get(i).isOpen())
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	public int getLockCount()
 	{
 		return lockCount;

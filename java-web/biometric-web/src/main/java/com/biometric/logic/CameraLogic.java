@@ -113,6 +113,7 @@ public class CameraLogic {
         if (lockout.isLockedOut(now)) {
             applyLevel(0);
             writeLog(userId, false);
+            StatusSignals.get().stillLockedOut(lockout.getLockedUntil());
             return "LOCKED_OUT " + lockout.secondsLeft(now);
         }
 
@@ -120,20 +121,25 @@ public class CameraLogic {
 
         if (!writeLog(userId, granted)) {
             applyLevel(0);
+            StatusSignals.get().denied();
             return "DENIED log-failed";
         }
 
         if (granted) {
             lockout.recordSuccess();
             applyLevel(level);
+            StatusSignals.get().granted();
             return "GRANTED";
         }
 
         applyLevel(0);
 
         if (lockout.recordFailure(now)) {
+            StatusSignals.get().lockoutStarted(lockout.getLockedUntil());
             return "LOCKED_OUT " + lockout.secondsLeft(now);
         }
+
+        StatusSignals.get().denied();
 
         return "DENIED " + lockout.getFailures() + "/" + lockout.getMaxFailed();
     }
@@ -272,6 +278,9 @@ public class CameraLogic {
 
     public synchronized void clock() {
         lockControls.clock();
+        long now = System.currentTimeMillis();
+        boolean lockedOut = lockout.isLockedOut(now);
+        StatusSignals.get().update(lockControls.anyOpen(), lockedOut ? lockout.getLockedUntil() : 0);
     }
 
     public synchronized int getLockCount() {
