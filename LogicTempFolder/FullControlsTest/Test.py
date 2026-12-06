@@ -143,6 +143,7 @@ def refresh_locks(count):
             pin, level = entry.split(":")
             locks[int(pin)] = int(level)
     lock_count = count
+    print("Camera " + camera + " locks: " + str(locks))
 
 def restore():
     reply = send("UPDATE", camera, current_level, key)
@@ -202,7 +203,6 @@ while(1):
             count = int(reply.split(" ")[1])
             if count != lock_count:
                 refresh_locks(count)
-                print(send("LOGPULL"))
         else:
             print(reply)
     except ConnectionError as e:

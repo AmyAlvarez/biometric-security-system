@@ -102,8 +102,6 @@ public class PythonBridge implements Runnable
 					return camera(cmd[1]).getLocks();
 				case "ADDLOCK":
 					return new NewLockRequest("", "", Integer.parseInt(cmd[2]), Integer.parseInt(cmd[1]), Integer.parseInt(cmd[3])).Execute();
-				case "LOGPULL":
-					return new InformationRequest("", "", InfoType.LOG).Execute();
 				case "SHUTDOWN":
 					return "OK";
 				default:
