@@ -255,7 +255,7 @@ public class RequestGui extends JFrame
             case USERS: return new InformationRequest(username, password, InfoType.USERS);
             case LOCKS: return new InformationRequest(username, password, InfoType.LOCKS_STATUS);
             case NEW_USER:
-                return new CredentialsChange(username, password,
+                return new NewUserRequest(username, password,
                     required(newFirstName.getText().trim(), "First name"),
                     required(newLastName.getText().trim(), "Last name"),
                     required(newEmail.getText().trim(), "Email"),
