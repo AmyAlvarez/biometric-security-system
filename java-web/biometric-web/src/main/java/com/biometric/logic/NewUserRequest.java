@@ -2,7 +2,6 @@ package com.biometric.logic;
 
 public class NewUserRequest  extends Request
 {
-    private final CredentialsChangeType changeRequested;
     private String firstName, lastName, email, employeeId;
 
     // Adding an employee needs all required users-table fields, rather than a login/password pair.
