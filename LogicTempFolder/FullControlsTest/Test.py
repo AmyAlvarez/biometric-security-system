@@ -16,7 +16,7 @@ JAVA_START_TIMEOUT = 60
 RECONNECT_GRACE = 30
 REPLY_TIMEOUT = 5
 LEVEL_CHANGE_INTERVAL = 10
-LEVEL_CHANGES = 3
+LEVEL_CHANGES = 10
 BUILD_LOCK_PORT = 5051
 
 bridge = None
@@ -143,7 +143,6 @@ def refresh_locks(count):
             pin, level = entry.split(":")
             locks[int(pin)] = int(level)
     lock_count = count
-    print("Camera " + camera + " locks: " + str(locks))
 
 def restore():
     reply = send("UPDATE", camera, current_level, key)
@@ -191,7 +190,12 @@ while(1):
         if level_changes < LEVEL_CHANGES and time.time() - last_level_change >= LEVEL_CHANGE_INTERVAL:
             last_level_change = time.time()
             level_changes += 1
-            run_lock_updates(0 if current_level == 1 else 1)
+            if current_level==1:
+                temp_level = 0;
+            else:
+                temp_level = 1;
+            
+            run_lock_updates(temp_level)
 
         reply = send("CLOCK", camera)
         if reply.startswith("OK "):
