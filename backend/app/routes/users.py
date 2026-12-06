@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..database import db
+from ..database import demo_db as db
 
 router = APIRouter()
 AccessLevel = Literal["none", "level_1", "level_2", "level_3", "top_secret"]
