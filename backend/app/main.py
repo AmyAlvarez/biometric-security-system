@@ -1,38 +1,17 @@
-
-"""
-FastAPI entry point
-Biometric Security System
-"""
-
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.app.routes import users, logs, auth
+from backend.app.routes import auth
 
-app = FastAPI(
-    title="Biometric Security System API"
-)
+FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 
-# Project directories
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-FRONTEND_DIR = PROJECT_ROOT / "frontend"
+app = FastAPI(title="Biometric Security System API")
 
-# Serve frontend website files
-app.mount(
-    "/frontend",
-    StaticFiles(directory=FRONTEND_DIR),
-    name="frontend"
-)
-
-
-@app.get("/")
-def home():
-    return RedirectResponse(
-        url="/frontend/dashboard/index.html"
-    )
+# API routes
+app.include_router(auth.router)
 
 
 @app.get("/health")
@@ -40,7 +19,16 @@ def health():
     return {"status": "ok"}
 
 
-# API routes
-app.include_router(users.router)
-app.include_router(logs.router)
-app.include_router(auth.router)
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(FRONTEND / "index.html")
+
+
+@app.get("/auth/", include_in_schema=False)
+def authentication_page():
+    return FileResponse(FRONTEND / "auth" / "index.html")
+
+
+# Expose shared assets here. Serve each HTML page through its explicit route
+for directory in ("assets", "css"):
+    app.mount(f"/static/{directory}", StaticFiles(directory=FRONTEND / directory))

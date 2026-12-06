@@ -1,131 +1,103 @@
+"""User enrollment and management endpoints. (Issues: Enroll New Users, Admin Dashboard)"""
 
-"""API endpoints for managing authorized users."""
+from datetime import date
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, HTTPException, Response, status
+from pydantic import BaseModel, ConfigDict, Field
 
-from backend.app.database.db import get_db
+from ..database import db
 
-router = APIRouter(prefix="/users", tags=["Users"])
-
-
-# Data required when registering a new employee
-class UserCreate(BaseModel):
-    first_name: str = Field(min_length=1, max_length=50)
-    last_name: str = Field(min_length=1, max_length=50)
-    email: EmailStr
-    employee_id: str = Field(min_length=1, max_length=30)
-    permission_id: int
+router = APIRouter()
+AccessLevel = Literal["none", "level_1", "level_2", "level_3", "top_secret"]
 
 
-# Retrieve all users and their permissions
-@router.get("")
-def get_users(db: Session = Depends(get_db)):
-
-    query = text("""
-        SELECT
-            u.user_id,
-            u.first_name,
-            u.last_name,
-            u.email,
-            u.employee_id,
-            u.is_active,
-            p.permission_name
-        FROM users AS u
-        LEFT JOIN user_permissions AS up
-            ON u.user_id = up.user_id
-        LEFT JOIN permissions AS p
-            ON up.permission_id = p.permission_id
-        ORDER BY u.user_id
-    """)
-
-    result = db.execute(query)
-    return [dict(row) for row in result.mappings()]
+class DirectoryUser(BaseModel):
+    employee_id: str
+    name: str
+    enrollment_status: Literal["enrolled", "pending_face"]
+    enrolled_on: date | None
+    # Employee access levels are independent of dashboard roles.
+    access_level: AccessLevel
 
 
-# Register a new employee
-@router.post("", status_code=201)
-def create_user(user: UserCreate, db: Session = Depends(get_db)):
+class NewUser(BaseModel):
+    """Accept employee details and let SQLite supply the enrollment and access defaults"""
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
-    first_name = user.first_name.strip()
-    last_name = user.last_name.strip()
-    employee_id = user.employee_id.strip()
+    name: str = Field(min_length=1, max_length=120)
+    employee_id: str = Field(min_length=1, max_length=64)
 
-    if not first_name or not last_name or not employee_id:
-        raise HTTPException(
-            status_code=422,
-            detail="Name and employee ID cannot be blank"
-        )
 
-    # Check whether the requested permission exists
-    permission = db.execute(
-        text("""
-            SELECT permission_id
-            FROM permissions
-            WHERE permission_id = :permission_id
-        """),
-        {"permission_id": user.permission_id}
-    ).first()
+class PermissionChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
-    if permission is None:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid access permission"
-        )
+    access_level: AccessLevel
 
-    try:
-        # Insert the employee
-        result = db.execute(
-            text("""
-                INSERT INTO users
-                    (first_name, last_name, email, employee_id, is_active)
-                VALUES
-                    (:first_name, :last_name, :email, :employee_id, TRUE)
-            """),
-            {
-                "first_name": first_name,
-                "last_name": last_name,
-                "email": str(user.email),
-                "employee_id": employee_id
-            }
-        )
 
-        new_user_id = result.lastrowid
+DEMO_USERS = [
+    DirectoryUser(
+        employee_id=employee_id,
+        name=name,
+        enrollment_status="enrolled",
+        enrolled_on=date(2026, 11, 12),
+        access_level=access_level,
+    )
+    for employee_id, name, access_level in [
+        ("0005", "Alexis Young", "top_secret"),
+        ("0001", "Amy Alvarez", "level_1"),
+        ("0004", "Equento Ruch", "level_3"),
+        ("0003", "Gustavo Chazan", "level_2"),
+        ("0002", "Ryan Cofer", "level_1"),
+        ("0006", "Tyler Hanks", "none"),
+    ]
+]
 
-        # Assign the selected access permission
-        db.execute(
-            text("""
-                INSERT INTO user_permissions
-                    (user_id, permission_id)
-                VALUES
-                    (:user_id, :permission_id)
-            """),
-            {
-                "user_id": new_user_id,
-                "permission_id": user.permission_id
-            }
-        )
 
-        # Save both changes together
-        db.commit()
+def directory_user(row):
+    return DirectoryUser.model_validate(dict(row))
 
-        return {
-            "message": "Employee registered successfully",
-            "user_id": new_user_id,
-            "employee_id": employee_id
-        }
 
-    except IntegrityError:
-        db.rollback()
+@router.get("/users", response_model=list[DirectoryUser])
+def list_users():
+    with db.connect(DEMO_USERS) as connection:
+        rows = connection.execute("SELECT * FROM directory_users").fetchall()
+    return sorted((directory_user(row) for row in rows), key=lambda user: user.name.casefold())
 
-        raise HTTPException(
-            status_code=409,
-            detail="Employee ID or email already exists"
-        )
 
-    except Exception:
-        db.rollback()
-        raise
+@router.post("/users", response_model=DirectoryUser, status_code=status.HTTP_201_CREATED)
+def enroll_user(user: NewUser):
+    # Store entered ID for display and use its case-folded key for uniqueness
+    with db.connect(DEMO_USERS) as connection:
+        row = connection.execute("""
+            INSERT INTO directory_users (employee_key, employee_id, name)
+            VALUES (?, ?, ?)
+            ON CONFLICT(employee_key) DO NOTHING
+            RETURNING *
+        """, (user.employee_id.casefold(), user.employee_id, user.name)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=409, detail="That employee ID already exists.")
+    return directory_user(row)
+
+
+@router.patch("/users/{employee_id:path}", response_model=DirectoryUser)
+def change_permission(employee_id: str, change: PermissionChange):
+    with db.connect(DEMO_USERS) as connection:
+        row = connection.execute("""
+            UPDATE directory_users SET access_level = ?
+            WHERE employee_key = ? RETURNING *
+        """, (change.access_level, employee_id.strip().casefold())).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Employee not found.")
+    return directory_user(row)
+
+
+@router.delete("/users/{employee_id:path}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_user(employee_id: str):
+    with db.connect(DEMO_USERS) as connection:
+        deleted = connection.execute(
+            "DELETE FROM directory_users WHERE employee_key = ?", (employee_id.strip().casefold(),)
+        ).rowcount
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Employee not found.")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

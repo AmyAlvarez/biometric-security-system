@@ -1,226 +1,242 @@
+// Dashboard logic: list, add, remove users; show logs
+import { changePermission, fetchUsers, removeUser } from "./api.js";
+import { setupEnrollment } from "./enrollment.js";
 
-/*
- * Biometric Security System
- * Dashboard User Management
- */
+const byId = (id) => document.getElementById(id);
+const directory = byId("directory");
+const details = byId("details");
+const search = byId("search");
+const rows = byId("user-rows");
+const state = byId("directory-state");
+const message = byId("directory-message");
+const retry = byId("retry");
+const resultCount = byId("result-count");
+const rowTemplate = byId("user-row");
+const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }); // UTC to preserve stored day
+const nameOrder = new Intl.Collator("en-US", { sensitivity: "base" });
+const actionForm = byId("user-action-form");
+const permission = actionForm.elements.namedItem("permission");
+const accessLabels = new Map(
+    [...permission.options].map((option) => [option.value, option.textContent])
+);
 
-const API_BASE_URL = "http://127.0.0.1:8000";
+let users = [];
+let selectedUser;
 
-document.addEventListener("DOMContentLoaded", () => {
-    loadUsers();
-
-    const form = document.getElementById("add-user-form");
-
-    if (form) {
-        form.addEventListener("submit", addEmployee);
-    }
-});
-
-// Retrieve employees from MySQL through FastAPI
-async function loadUsers() {
-    const tableBody = document.getElementById("users-table-body");
-    const totalUsers = document.getElementById("total-users");
-    const activeUsers = document.getElementById("active-users");
-
-    tableBody.innerHTML =
-        '<tr><td colspan="5">Loading employees...</td></tr>';
-
-    try {
-        const response = await fetch(`${API_BASE_URL}/users`);
-
-        if (!response.ok) {
-            throw new Error(`HTTP error: ${response.status}`);
-        }
-
-        const users = await response.json();
-
-        totalUsers.textContent = users.length;
-        activeUsers.textContent =
-            users.filter(user => Boolean(user.is_active)).length;
-
-        tableBody.replaceChildren();
-
-        if (users.length === 0) {
-            const row = tableBody.insertRow();
-            const cell = row.insertCell();
-            cell.colSpan = 5;
-            cell.textContent = "No employees found.";
-            return;
-        }
-
-        users.forEach(user => {
-            const row = tableBody.insertRow();
-
-            const values = [
-                user.employee_id,
-                `${user.first_name} ${user.last_name}`,
-                user.email,
-                user.permission_name || "Not Assigned",
-                user.is_active ? "Active" : "Inactive"
-            ];
-
-            values.forEach(value => {
-                const cell = row.insertCell();
-                cell.textContent = value;
-            });
-        });
-
-    } catch (error) {
-        console.error("Error loading employees:", error);
-
-        tableBody.replaceChildren();
-        const row = tableBody.insertRow();
-        const cell = row.insertCell();
-        cell.colSpan = 5;
-        cell.textContent = "Unable to load employees.";
-
-        totalUsers.textContent = "—";
-        activeUsers.textContent = "—";
-    }
+function initials(name) {
+    return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 }
 
-// Save a new employee through FastAPI
-async function addEmployee(event) {
-    event.preventDefault();
-
-    const form = document.getElementById("add-user-form");
-    const saveButton = document.getElementById("save-employee");
-
-    const employee = {
-        first_name: document.getElementById("first-name").value.trim(),
-        last_name: document.getElementById("last-name").value.trim(),
-        email: document.getElementById("employee-email").value.trim(),
-        employee_id: document.getElementById("employee-id").value.trim(),
-        permission_id: Number(
-            document.getElementById("permission-id").value
-        )
-    };
-
-    saveButton.disabled = true;
-    saveButton.textContent = "Saving...";
-
-    try {
-        const response = await fetch(`${API_BASE_URL}/users`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify(employee)
-        });
-
-        const result = await response.json();
-
-        if (!response.ok) {
-            const message =
-                typeof result.detail === "string"
-                    ? result.detail
-                    : "Unable to register employee.";
-
-            throw new Error(message);
-        }
-
-        alert("Employee registered successfully!");
-
-        form.reset();
-
-        await loadUsers();
-
-    } catch (error) {
-        console.error("Error adding employee:", error);
-        alert("Error: " + error.message);
-
-    } finally {
-        saveButton.disabled = false;
-        saveButton.textContent = "Save Employee";
-    }
+function badge(text, kind) {
+    const element = document.createElement("span");
+    element.className = `badge badge-${kind}`;
+    const dot = document.createElement("img");
+    dot.src = `/static/assets/dot-${kind}.svg`;
+    dot.alt = "";
+    dot.width = 6;
+    dot.height = 6;
+    element.append(dot, text);
+    return element;
 }
 
-/* ========================================
-   ACCESS LOGS
-   ======================================== */
+function enrollmentBadge(user) {
+    return user.enrollment_status === "enrolled"
+        ? badge("Enrolled", "enrolled")
+        : badge("Pending face enrollment", "none");
+}
 
-// Retrieve authentication history from FastAPI
-async function loadAccessLogs() {
-    const tableBody = document.getElementById("logs-table-body");
-    const totalLogs = document.getElementById("total-logs");
-    const logsStatus = document.getElementById("logs-status");
+function permissionBadge(user) {
+    const level = user.access_level;
+    return badge(accessLabels.get(level), level === "none" ? "none" : "access");
+}
 
-    if (!tableBody) {
+function showDetails(user) {
+    selectedUser = user;
+    byId("crumb-name").textContent = user.name;
+    byId("record-crumb").hidden = false;
+    const heading = byId("detail-name");
+    heading.textContent = user.name;
+    byId("detail-initials").textContent = initials(user.name);
+    byId("detail-id").textContent = user.employee_id;
+    byId("detail-status").replaceChildren(enrollmentBadge(user));
+    byId("detail-profile").textContent = user.enrollment_status === "enrolled"
+        ? "Enrolled"
+        : "Pending face enrollment";
+    byId("detail-date").textContent = user.enrolled_on
+        ? dateFormat.format(new Date(user.enrolled_on))
+        : "—";
+    byId("detail-permission").replaceChildren(permissionBadge(user));
+    byId("pending-permission-note").hidden = user.enrollment_status !== "pending_face";
+
+    directory.hidden = true;
+    details.hidden = false;
+    heading.focus();
+}
+
+function backToDirectory() {
+    const employeeId = selectedUser.employee_id;
+    selectedUser = null;
+    details.hidden = true;
+    byId("record-crumb").hidden = true;
+    directory.hidden = false;
+    const rowAction = [...rows.querySelectorAll(".view-user")]
+        .find((action) => action.dataset.employeeId === employeeId);
+    (rowAction ?? search).focus();
+}
+
+function renderRows() {
+    const query = search.value.trim().toLowerCase();
+    const matches = users
+        .filter((user) => user.name.toLowerCase().includes(query) || user.employee_id.toLowerCase().includes(query))
+        .sort((first, second) => nameOrder.compare(first.name, second.name));
+    const fragment = document.createDocumentFragment();
+
+    for (const user of matches) {
+        const row = rowTemplate.content.cloneNode(true);
+        row.querySelector(".avatar").textContent = initials(user.name);
+        row.querySelector(".name").textContent = user.name;
+        row.querySelector(".employee-id").textContent = user.employee_id;
+        row.querySelector(".enrollment").append(enrollmentBadge(user));
+        row.querySelector(".permission").append(permissionBadge(user));
+        const action = row.querySelector(".view-user");
+        action.setAttribute("aria-label", `View user: ${user.name}`);
+        action.dataset.employeeId = user.employee_id;
+        action.addEventListener("click", () => showDetails(user));
+        fragment.append(row);
+    }
+
+    rows.replaceChildren(fragment);
+    resultCount.textContent = query
+        ? `${matches.length} of ${users.length} users`
+        : `${users.length} ${users.length === 1 ? "user" : "users"}`;
+    state.hidden = matches.length > 0;
+    message.textContent = query ? "No users match your search." : "The directory is empty.";
+}
+
+function renderSummary() {
+    const enrolledCount = users.filter((user) => user.enrollment_status === "enrolled").length;
+    const accessCount = users.filter((user) => user.access_level !== "none").length;
+    const pendingCount = users.length - enrolledCount;
+    byId("enrolled-count").textContent = enrolledCount;
+    byId("access-count").textContent = accessCount;
+    byId("no-access-count").textContent = users.length - accessCount;
+    const pending = byId("pending-count");
+    pending.hidden = pendingCount === 0;
+    pending.textContent = `${pendingCount} pending face ${pendingCount === 1 ? "enrollment" : "enrollments"}`;
+}
+
+async function loadUsers({ restoreFocus = false } = {}) {
+    state.hidden = false;
+    message.textContent = "Loading users…";
+    retry.hidden = true;
+    search.disabled = true;
+
+    try {
+        users = await fetchUsers();
+    } catch {
+        message.textContent = "Couldn't load the user directory. Try again.";
+        retry.hidden = false;
+        if (restoreFocus) retry.focus();
         return;
     }
 
-    try {
-        const response = await fetch(`${API_BASE_URL}/logs`);
-
-        if (!response.ok) {
-            throw new Error(`HTTP error: ${response.status}`);
-        }
-
-        const logs = await response.json();
-
-        // Clear the table
-        tableBody.replaceChildren();
-
-        // Update the dashboard count
-        totalLogs.textContent = logs.length;
-
-        // Display a message when no logs exist
-        if (logs.length === 0) {
-            const row = tableBody.insertRow();
-            const cell = row.insertCell();
-
-            cell.colSpan = 4;
-            cell.textContent =
-                "No authentication attempts recorded yet.";
-
-            logsStatus.textContent =
-                "Waiting for the Raspberry Pi camera system.";
-
-            return;
-        }
-
-        // Display each authentication attempt
-        logs.forEach(log => {
-            const row = tableBody.insertRow();
-
-            const timestamp = log.attempted_at
-                ? new Date(log.attempted_at).toLocaleString()
-                : "Unknown";
-
-            const values = [
-                log.name || "Unknown User",
-                log.access_result,
-                log.reason || "No reason provided",
-                timestamp
-            ];
-
-            values.forEach(value => {
-                const cell = row.insertCell();
-                cell.textContent = value;
-            });
-        });
-
-        logsStatus.textContent =
-            "Displaying the latest authentication records.";
-
-    } catch (error) {
-        console.error("Error loading access logs:", error);
-
-        tableBody.replaceChildren();
-
-        const row = tableBody.insertRow();
-        const cell = row.insertCell();
-
-        cell.colSpan = 4;
-        cell.textContent =
-            "Unable to load authentication history.";
-
-        totalLogs.textContent = "—";
-
-        logsStatus.textContent =
-            "Check that the FastAPI server is running.";
-    }
+    renderSummary();
+    search.disabled = false;
+    byId("open-enrollment").disabled = false;
+    renderRows();
+    if (restoreFocus) search.focus();
 }
 
-// Load logs when the dashboard opens
-document.addEventListener("DOMContentLoaded", loadAccessLogs);
+setupEnrollment({
+    onOpen() {
+        directory.hidden = true;
+        byId("crumb-name").textContent = "Enroll user";
+        byId("record-crumb").hidden = false;
+    },
+    onSaved(user) {
+        users.push(user);
+        search.value = "";
+        renderSummary();
+        renderRows();
+    },
+    onClose() {
+        byId("record-crumb").hidden = true;
+        directory.hidden = false;
+        byId("open-enrollment").focus();
+    },
+    enrollmentBadge,
+    permissionBadge,
+});
+
+const dialog = byId("user-action");
+const cancelAction = byId("cancel-user-action");
+const confirmAction = byId("confirm-user-action");
+const actionError = byId("user-action-error");
+let removing = false;
+
+function openUserAction(remove) {
+    removing = remove;
+    const { name, employee_id: employeeId, access_level: accessLevel } = selectedUser;
+    byId("user-action-title").textContent = remove ? "Remove user?" : "Edit permission";
+    byId("user-action-description").textContent = remove
+        ? `Remove ${name} (${employeeId}) from the directory?`
+        : `${name} · ${employeeId}`;
+    byId("permission-field").hidden = remove;
+    permission.value = accessLevel;
+    confirmAction.textContent = remove ? "Remove user" : "Save permission";
+    confirmAction.classList.toggle("remove-confirm", remove);
+    actionError.hidden = true;
+    dialog.showModal();
+}
+
+byId("back").addEventListener("click", backToDirectory);
+byId("edit-permission").addEventListener("click", () => openUserAction(false));
+byId("remove-user").addEventListener("click", () => openUserAction(true));
+cancelAction.addEventListener("click", () => dialog.close());
+dialog.addEventListener("cancel", (event) => {
+    // Keep dialog open while request active, including when pressing Esc
+    if (confirmAction.disabled) event.preventDefault();
+});
+
+actionForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (confirmAction.disabled) return;
+
+    const { employee_id: employeeId } = selectedUser;
+    const accessLevel = permission.value;
+    confirmAction.disabled = cancelAction.disabled = permission.disabled = true;
+    actionError.hidden = true;
+    confirmAction.textContent = removing ? "Removing…" : "Saving…";
+
+    try {
+        if (removing) {
+            await removeUser(employeeId);
+            users = users.filter((user) => user.employee_id !== employeeId);
+            dialog.close();
+            renderSummary();
+            renderRows();
+            backToDirectory();
+        } else {
+            const updated = await changePermission(employeeId, accessLevel);
+            users = users.map((user) => user.employee_id === employeeId ? updated : user);
+            dialog.close();
+            renderSummary();
+            renderRows();
+            showDetails(updated);
+            byId("edit-permission").focus();
+        }
+    } catch (error) {
+        actionError.textContent = error instanceof TypeError
+            ? "Couldn't reach the server. Try again."
+            : error.message;
+        actionError.hidden = false;
+    } finally {
+        confirmAction.disabled = cancelAction.disabled = permission.disabled = false;
+        confirmAction.textContent = removing ? "Remove user" : "Save permission";
+        if (dialog.open) confirmAction.focus();
+    }
+});
+
+search.addEventListener("input", renderRows);
+retry.addEventListener("click", () => loadUsers({ restoreFocus: true }));
+loadUsers();

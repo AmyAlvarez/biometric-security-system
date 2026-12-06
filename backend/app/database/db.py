@@ -1,6 +1,3 @@
-
-"""MySQL database connection for the Biometric Security System."""
-
 import os
 from pathlib import Path
 
