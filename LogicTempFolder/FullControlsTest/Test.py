@@ -192,10 +192,11 @@ while(1):
             last_level_change = time.time()
             level_changes += 1
             if current_level==1:
-                current_level = 0;
+                temp_level = 0;
             else:
-                current_level = 1;
-            run_lock_updates(current_level)
+                temp_level = 1;
+            
+            run_lock_updates(temp_level)
 
         reply = send("CLOCK", camera)
         if reply.startswith("OK "):
