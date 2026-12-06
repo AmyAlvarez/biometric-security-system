@@ -249,7 +249,7 @@ def process(user, level, face_seen):
             close_locks()
         return
     misses = 0
-        if user == candidate:
+    if user == candidate:
         stable += 1
     else:
         candidate, stable, candidate_since = user, 1, time.time()
