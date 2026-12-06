@@ -87,11 +87,9 @@ public class LogAccessPasswordService {
 
     // A normal password change for the same administrator, not a reset of someone else's password.
     @Transactional
-    public void changePassword(String employeeId, String currentPassword, String newPassword) {
+    public void changePassword(String employeeId, String newPassword) {
         validateNewPassword(newPassword);
-        if (employeeId == null || employeeId.isBlank() || currentPassword == null
-                || currentPassword.isBlank()
-                || currentPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
+        if (employeeId == null || employeeId.isBlank()) {
             throw new IllegalArgumentException("Invalid administrator credentials");
         }
 
@@ -109,8 +107,7 @@ public class LogAccessPasswordService {
             FOR UPDATE
             """, employeeId.trim());
 
-        if (credentials.size() != 1 || !passwordEncoder.matches(currentPassword,
-                (String) credentials.get(0).get("password_hash"))) {
+        if (credentials.size() != 1) {
             throw new IllegalArgumentException("Invalid administrator credentials or current password");
         }
         String oldHash = (String) credentials.get(0).get("password_hash");
