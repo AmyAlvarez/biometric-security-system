@@ -26,14 +26,14 @@ LEVEL_CHANGES = 3
 BUILD_LOCK_PORT = 5051
 FACES_DIR = PROJECT_DIR / "data" / "faces"
 LEVELS_FILE = PROJECT_DIR / "data" / "levels.json"
-NO_ACCESS = 99
+NO_ACCESS = 0
 MISS_LIMIT = 3
 
 bridge = None
 reader = None
 camera = None
 key = None
-current_level = 1
+current_level = 0
 locks = {}
 lock_count = -1
 last_level_change = time.time()
