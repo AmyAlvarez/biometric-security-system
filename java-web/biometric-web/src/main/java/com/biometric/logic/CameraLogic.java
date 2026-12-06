@@ -85,42 +85,49 @@ public class CameraLogic {
     public synchronized String updateLocks(int level, String key) {
 
         if (cameraCode == null || key == null ||
-                !key.equals(cameraCode)) {
+            !key.equals(cameraCode)) {
+
             return "Error invalid key!";
         }
 
         if (level == userAccessLevel) {
+
             return "Error already at this access level!";
         }
 
-        String backendUrl = System.getenv("BACKEND_API_URL");
+        // Check that the database service is available.
+        if (GlobalFlags.accessLogs == null) {
 
-        if (backendUrl == null || backendUrl.isBlank()) {
-            return "Error: BACKEND_API_URL is not configured";
+            System.err.println(
+                "Access Log service is not connected."
+            );
+
+            return "Error: database service unavailable";
         }
 
         try {
-            RemoteAccessLogService remoteLogs =
-                    new RemoteAccessLogService();
 
-            remoteLogs.addLog(
-                    TEST_USER,
-                    LocalDateTime.now().toString(),
-                    level > 0 ? "1" : "0"
+            // Preserve existing lock-control behavior.
+            userAccessLevel = level;
+            lockControls.updateLocks(level);
+
+            // Save directly through the existing database service.
+            GlobalFlags.accessLogs.addLog(
+                TEST_USER,
+                LocalDateTime.now().toString(),
+                level > 0 ? "1" : "0"
             );
 
             System.out.println(
-                    "Access Log saved through remote API."
+                "Access Log submitted to MySQL service."
             );
-
-            userAccessLevel = level;
-            lockControls.updateLocks(level);
 
             return "Success";
 
         } catch (Exception e) {
+
             System.err.println(
-                    "Access Log failed: " + e.getMessage()
+                "Access Log failed: " + e.getMessage()
             );
 
             return "Error: access log failed";
