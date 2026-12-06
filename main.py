@@ -32,7 +32,7 @@ NO_ACCESS = 0
 MISS_LIMIT = 3
 STABLE_FRAMES = 3          # same result this many frames in a row before it counts as an attempt
 RETRY_DENIED_S = 5         # a denied person still in view is checked again (and counted again) this often
-
+UNKNOWN_HOLD_S = 2.0       # a granted person who briefly reads as "unknown" is ignored for this long
 bridge = None
 reader = None
 camera = None
@@ -50,6 +50,8 @@ user_ids = {}
 misses = 0
 candidate = None           # identity seen in recent frames (name, or None for an unknown face)
 stable = 0
+candidate_since = 0.0
+last_score = 0.0
 NOTHING = object()
 decided = NOTHING          # identity of the last attempt, NOTHING if nobody is in front of the camera
 decided_granted = False
@@ -214,7 +216,7 @@ def attempt(user, level):
     decided_granted = reply == "GRANTED"
     current_level = level if decided_granted else NO_ACCESS
     who = user if user is not None else "unknown face"
-    print("Camera " + camera + " attempt: " + who + " (user " + str(user_id) + ", level " + str(level) + ") -> " + reply)
+    print("Camera " + camera + " attempt: " + who + " (user " + str(level) + ", score " + format(last_score, ".2f") + ") -> " + reply)
 
 def load_faces():
     global profiles, levels, user_ids, locks
@@ -231,13 +233,14 @@ def detect():
     vector = extractor.extract(webcam.capture())
     if vector is None:
         return None, NO_ACCESS, False
-    user = match(vector, profiles)[0]
+    global last_score
+    user, last_score = match(vector, profiles)
     if user is None:
         return None, NO_ACCESS, True
     return user, levels.get(user, NO_ACCESS), True
 
 def process(user, level, face_seen):
-    global misses, candidate, stable, decided
+    global misses, candidate, stable, decided, candidate_since
     if not face_seen:
         misses += 1
         candidate, stable = None, 0
@@ -246,11 +249,15 @@ def process(user, level, face_seen):
             close_locks()
         return
     misses = 0
-    if user == candidate:
+        if user == candidate:
         stable += 1
     else:
-        candidate, stable = user, 1
+        candidate, stable, candidate_since = user, 1, time.time()
     if stable < STABLE_FRAMES:
+        return
+    # Someone just granted whose face briefly scores as "unknown" (head turned, blur) is still the
+    # same person; only treat it as a new attempt if it stays unknown for UNKNOWN_HOLD_S.
+    if decided_granted and user is None and time.time() - candidate_since < UNKNOWN_HOLD_S:
         return
     same_person = decided is not NOTHING and decided == user
     retry_denied = same_person and not decided_granted and time.time() - decided_at >= RETRY_DENIED_S
