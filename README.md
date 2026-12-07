@@ -83,7 +83,8 @@ setup check is `python -m scripts.check_local_setup`.
 **Pi view** shows the selected camera's live preview, its lock state, and recent
 attempts from the current Java session. **Access log** shows stored attempts from
 MySQL. **Locks** lists configured pins and lets an administrator register a lock
-on an online camera. This controller setup has one configured output, BCM GPIO 17.
+on an online camera. The controller lists supported GPIO outputs. The project wiring
+example uses BCM GPIO 17.
 To try Add Lock with the default simulated lock disabled, run
 `make run-pi-sim SIM_DEFAULT_LOCK=0` in a checkout without `data/locks.json`.
 Locks added from the website apply to the current controller session.
