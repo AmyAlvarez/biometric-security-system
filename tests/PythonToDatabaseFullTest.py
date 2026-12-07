@@ -240,7 +240,7 @@ while(1):
 
             level_changes += 1
         else:
-            if level_changes < LEVEL_CHANGES and not(hasRunUserTests):
+            if not(hasRunUserTests):
                 print(send("CHANGEPASSWORD", "EMP004", "PasswordIs1234", "EMP004", "Ayoung6192:)"))
                 print(send("PULLLOG", "EMP004", "Ayoung6192:)"))
                 print("Logs should have printed above.")
