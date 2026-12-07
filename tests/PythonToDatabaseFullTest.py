@@ -252,8 +252,8 @@ while(1):
                 ## print(send("NEWUSER", "EMP004", "Ayoung6192", "Billy", "Bob", "billy@gmail.edu", "EMP101"))
                 ## print(send("PULLUSERS", "EMP004", "Ayoung6192"))
 
-                print(send("CHANGEPASSWORD", "EMP004", "Ayoung6192", "EMP004", "1234"))
-                print(send("PULLUSERS", "EMP004", "1234"))
+                print(send("CHANGEPASSWORD", "EMP004", "Ayoung6192", "EMP004", "PasswordIs1234"))
+                print(send("PULLUSERS", "EMP004", "PasswordIs1234"))
                 print("If userers were displayed, then password update was succesful")
                 ## time.sleep(20)
                 print(send("CHANGEPASSWORD", "EMP004", "Ayoung6192", "EMP004", "Ayoung6192"))
