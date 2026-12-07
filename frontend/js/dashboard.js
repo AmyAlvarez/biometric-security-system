@@ -1,7 +1,8 @@
-// Dashboard logic: list, add, remove users; show logs
-import { changePermission, fetchUsers, removeUser } from "./api.js";
-import { setupEnrollment } from "./enrollment.js";
-import { initials, setupSession } from "./session.js";
+// Dashboard logic: list, add, edit, and remove users
+// Still needs comments
+import { changePermission, editEmployee, fetchUsers, removeUser } from "./api.js?v=pi-dashboard";
+import { setupEnrollment } from "./enrollment.js?v=pi-dashboard";
+import { initials, refreshAdminProfile, setupSession } from "./session.js?v=employee-edit";
 
 const byId = (id) => document.getElementById(id);
 const directory = byId("directory");
@@ -55,6 +56,7 @@ function showDetails(user) {
     heading.textContent = user.name;
     byId("detail-initials").textContent = initials(user.name);
     byId("detail-id").textContent = user.employee_id;
+    byId("edit-employee-status").textContent = "";
     byId("detail-status").replaceChildren(enrollmentBadge(user));
     byId("detail-profile").textContent = user.enrollment_status === "enrolled"
         ? "Enrolled"
@@ -65,7 +67,6 @@ function showDetails(user) {
     byId("detail-permission").replaceChildren(permissionBadge(user));
     const pending = user.enrollment_status === "pending_face";
     byId("pending-permission-note").hidden = !pending;
-    byId("detail-command").textContent = user.enroll_command ?? "";
     // Access levels belong to a face profile, so they can't be set until the face is enrolled.
     byId("edit-permission").disabled = pending;
 
@@ -75,13 +76,13 @@ function showDetails(user) {
 }
 
 function backToDirectory() {
-    const employeeId = selectedUser.employee_id;
+    const userId = String(selectedUser.user_id);
     selectedUser = null;
     details.hidden = true;
     byId("record-crumb").hidden = true;
     directory.hidden = false;
     const rowAction = [...rows.querySelectorAll(".view-user")]
-        .find((action) => action.dataset.employeeId === employeeId);
+        .find((action) => action.dataset.userId === userId);
     (rowAction ?? search).focus();
 }
 
@@ -101,7 +102,7 @@ function renderRows() {
         row.querySelector(".permission").append(permissionBadge(user));
         const action = row.querySelector(".view-user");
         action.setAttribute("aria-label", `View user: ${user.name}`);
-        action.dataset.employeeId = user.employee_id;
+        action.dataset.userId = user.user_id;
         action.addEventListener("click", () => showDetails(user));
         fragment.append(row);
     }
@@ -148,15 +149,22 @@ async function loadUsers({ restoreFocus = false } = {}) {
     if (restoreFocus) search.focus();
 }
 
-setupEnrollment({
+const openEnrollment = setupEnrollment({
     onOpen() {
         directory.hidden = true;
+        details.hidden = true;
+        selectedUser = null;
         byId("crumb-name").textContent = "Enroll user";
         byId("record-crumb").hidden = false;
     },
     onSaved(user) {
-        users.push(user);
-        search.value = "";
+        const index = users.findIndex((entry) => entry.user_id === user.user_id);
+        if (index === -1) {
+            users.push(user);
+            search.value = "";
+        } else {
+            users[index] = user;
+        }
         renderSummary();
         renderRows();
     },
@@ -167,6 +175,66 @@ setupEnrollment({
     },
     enrollmentBadge,
     permissionBadge,
+});
+byId("enroll-existing").addEventListener("click", () => openEnrollment(selectedUser));
+
+const editDialog = byId("edit-employee-dialog");
+const editForm = byId("edit-employee-form");
+const editFields = [...editForm.querySelectorAll("input")];
+const editId = editForm.elements.namedItem("employee_id");
+const cancelEdit = byId("cancel-edit-employee");
+const saveEdit = byId("save-employee-edit");
+const editError = byId("edit-employee-error");
+
+byId("edit-employee-details").addEventListener("click", () => {
+    editFields.forEach((field) => { field.value = selectedUser[field.name]; });
+    editId.setCustomValidity("");
+    editError.hidden = true;
+    editDialog.showModal();
+});
+cancelEdit.addEventListener("click", () => editDialog.close());
+editDialog.addEventListener("cancel", (event) => {
+    if (saveEdit.disabled) event.preventDefault();
+});
+editId.addEventListener("input", () => editId.setCustomValidity(""));
+
+editForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (saveEdit.disabled) return;
+
+    const { user_id: userId, employee_id: originalId } = selectedUser;
+    const edit = Object.fromEntries(editFields.map((field) => [field.name, field.value.trim()]));
+    if (edit.employee_id === originalId) {
+        // An existing employee may have an ID that predates the current creation rules.
+        delete edit.employee_id;
+    } else if (!/^[A-Za-z0-9_-]{1,20}$/.test(edit.employee_id)) {
+        editId.setCustomValidity("Use 1-20 letters, digits, underscores, or hyphens.");
+    }
+    editFields.forEach((field) => { field.value = field.value.trim(); });
+    if (!editForm.reportValidity()) return;
+
+    const controls = [...editFields, cancelEdit, saveEdit];
+    controls.forEach((control) => { control.disabled = true; });
+    editError.hidden = true;
+    saveEdit.textContent = "Saving…";
+    try {
+        const updated = await editEmployee(userId, edit);
+        users = users.map((user) => user.user_id === userId ? updated : user);
+        editDialog.close();
+        renderRows();
+        showDetails(updated);
+        byId("edit-employee-status").textContent = "Employee updated.";
+        refreshAdminProfile();
+    } catch (error) {
+        editError.textContent = error instanceof TypeError
+            ? "Couldn't reach the server. Check the employee list before trying again."
+            : error.message;
+        editError.hidden = false;
+    } finally {
+        controls.forEach((control) => { control.disabled = false; });
+        saveEdit.textContent = "Save changes";
+        if (editDialog.open) saveEdit.focus();
+    }
 });
 
 const dialog = byId("user-action");

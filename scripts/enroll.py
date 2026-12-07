@@ -24,6 +24,7 @@ import json
 import re
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
 
 import numpy as np
@@ -31,7 +32,8 @@ import numpy as np
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_DIR))
 
-from computer_vision.camera import Camera, load_image  # noqa: E402
+from backend.app.services.face_registry import registry_write_lock  # noqa: E402
+from computer_vision.camera import Camera, CameraError, load_image  # noqa: E402
 from computer_vision.feature_extraction import FaceExtractor, MIN_FACE_SIZE  # noqa: E402
 from computer_vision.matching import DEFAULT_THRESHOLD, load_profile, match, save_profile, similarity  # noqa: E402
 
@@ -115,6 +117,15 @@ def collect_samples(extractor, frames, wanted, existing, gap_s=SAMPLE_GAP_S, qui
     raise ValueError(f"only got {len(samples)} of {wanted} usable samples")
 
 
+def check_profile_target(name, user_id, profile_path, replace):
+    if profile_path.exists() and not replace:
+        sys.exit(f"'{name}' is already enrolled. Use --replace to enroll them again.")
+    user_ids = read_json(USER_IDS_FILE)
+    if any(n != name and uid == user_id for n, uid in user_ids.items()):
+        sys.exit(f"user_id {user_id} is already enrolled.")
+    return user_ids
+
+
 def enroll(args):
     name = args.name
     if not NAME_RULE.match(name):
@@ -125,13 +136,7 @@ def enroll(args):
         sys.exit("--level can't be negative.")
 
     profile_path = FACES_DIR / f"{name}.npy"
-    if profile_path.exists() and not args.replace:
-        sys.exit(f"'{name}' is already enrolled. Use --replace to enroll them again.")
-
-    user_ids = read_json(USER_IDS_FILE)
-    taken = [n for n, uid in user_ids.items() if uid == args.user_id and n != name]
-    if taken:
-        sys.exit(f"user_id {args.user_id} is already used by '{taken[0]}'.")
+    check_profile_target(name, args.user_id, profile_path, args.replace)
 
     existing = {p.stem: load_profile(p) for p in FACES_DIR.glob("*.npy") if p.stem != name}
     extractor = FaceExtractor()
@@ -144,20 +149,29 @@ def enroll(args):
         print(f"Enrolling {name}: look at the camera, alone, until {args.samples} samples are taken...")
 
     try:
-        samples = collect_samples(extractor, frames, args.samples, existing,
-                                  gap_s=0.0 if args.images else SAMPLE_GAP_S)
+        with closing(frames):
+            samples = collect_samples(extractor, frames, args.samples, existing,
+                                      gap_s=0.0 if args.images else SAMPLE_GAP_S)
+            profile = np.mean(samples, axis=0)
+            profile = profile / np.linalg.norm(profile)
+            with registry_write_lock():
+                user_ids = check_profile_target(name, args.user_id, profile_path, args.replace)
+                new_profile = not profile_path.exists()
+                try:
+                    save_profile(profile, profile_path)
+                    levels = read_json(LEVELS_FILE)
+                    levels[name] = args.level
+                    write_json(LEVELS_FILE, levels)
+                    user_ids[name] = args.user_id
+                    write_json(USER_IDS_FILE, user_ids)
+                except OSError:
+                    if new_profile:
+                        profile_path.unlink(missing_ok=True)
+                    raise
+    except CameraError as error:
+        sys.exit(str(error))
     except ValueError as e:
         sys.exit(f"Enrollment failed: {e}.")
-
-    profile = np.mean(samples, axis=0)
-    profile = profile / np.linalg.norm(profile)
-    save_profile(profile, profile_path)
-
-    levels = read_json(LEVELS_FILE)
-    levels[name] = args.level
-    write_json(LEVELS_FILE, levels)
-    user_ids[name] = args.user_id
-    write_json(USER_IDS_FILE, user_ids)
 
     spread = min(similarity(profile, s) for s in samples)
     print(f"Enrolled {name}: user_id {args.user_id}, level {args.level}, "
@@ -181,15 +195,16 @@ def list_people():
 def remove(name):
     found = False
     path = FACES_DIR / f"{name}.npy"
-    if path.exists():
-        path.unlink()
-        found = True
-    for f in (LEVELS_FILE, USER_IDS_FILE):
-        data = read_json(f)
-        if name in data:
-            del data[name]
-            write_json(f, data)
+    with registry_write_lock():
+        if path.exists():
+            path.unlink()
             found = True
+        for f in (LEVELS_FILE, USER_IDS_FILE):
+            data = read_json(f)
+            if name in data:
+                del data[name]
+                write_json(f, data)
+                found = True
     print(f"Removed {name}." if found else f"'{name}' is not enrolled.")
     if found:
         print("Restart main.py so it forgets them.")

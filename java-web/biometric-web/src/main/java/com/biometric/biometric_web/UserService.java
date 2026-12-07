@@ -38,7 +38,45 @@ public class UserService {
                 firstName, lastName, email, employeeId
             );
         } catch (DuplicateKeyException error) {
-            throw new IllegalArgumentException("Employee ID or email is already in use");
+            throw new DuplicateEmployeeException("Employee ID or email is already in use", error);
+        }
+    }
+
+    // The internal user ID remains stable when the displayed employee ID changes.
+    @Transactional
+    public boolean editEmployee(int userId, String firstName, String lastName, String employeeId) {
+        firstName = requiredText(firstName, "First name", 50);
+        lastName = requiredText(lastName, "Last name", 50);
+        if (employeeId != null) {
+            employeeId = requiredText(employeeId, "Employee ID", 20);
+            validateEmployeeId(employeeId);
+        }
+
+        // Lock the active employee row until this transaction finishes so the check and edit stay together.
+        List<Integer> matches = jdbcTemplate.queryForList("""
+            SELECT user_id FROM users WHERE user_id = ? AND is_active = 1 FOR UPDATE
+            """, Integer.class, userId);
+        if (matches.isEmpty()) {
+            return false;
+        }
+
+        // A null employee ID means the caller is changing only the names. COALESCE preserves the stored ID.
+        try {
+            jdbcTemplate.update("""
+                UPDATE users
+                SET first_name = ?, last_name = ?, employee_id = COALESCE(?, employee_id)
+                WHERE user_id = ?
+                """, firstName, lastName, employeeId, userId);
+        } catch (DuplicateKeyException error) {
+            throw new DuplicateEmployeeException("Employee ID is already in use", error);
+        }
+        return true;
+    }
+
+    // The internal API can return a conflict while older callers still catch IllegalArgumentException.
+    static final class DuplicateEmployeeException extends IllegalArgumentException {
+        DuplicateEmployeeException(String message, DuplicateKeyException cause) {
+            super(message, cause);
         }
     }
 

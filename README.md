@@ -51,15 +51,45 @@ python3 scripts/enroll.py --remove Equento
 `--user-id` is the person's `user_id` in MySQL, so add them on the dashboard first. Enrollment
 saves `data/faces/<name>.npy`, `data/levels.json` and `data/user_ids.json`.
 
-Run it:
+### Run the Pi software on a laptop
 
-```sh
-python3 main.py              # opens the status window if there's a desktop
-python3 main.py --headless   # no window
-```
+Use GNU Make and the project's Python environment on Windows, Linux, or macOS.
+On Windows, activate the environment with `\.venv\Scripts\Activate.ps1` in PowerShell
+or `\.venv\Scripts\activate.bat` in Command Prompt. On Linux and macOS, run
+`source .venv/bin/activate`.
 
-Press `q` or Esc in the window to stop. The locks close on exit.
+Use your local MySQL database and its settings in `.env`. The development launcher
+uses the real webcam and face models and keeps Java's GPIO simulation enabled.
+
+**POSSIBLY MISSING NEED TO SETUP ADMIN PASSWORD, HOW TO SET UP DATABASE**
+
+1. Activate the Python environment. Run `make setup-local` to check the prerequisites.
+2. Start `make run-pi-sim` and open the FastAPI dashboard at `http://127.0.0.1:8000`.
+   If `data/locks.json` is absent, the launcher uses one simulated lock at level 1.
+   Add a test employee or open a pending employee and choose **Enroll Face**.
+3. Choose **Start enrollment** and look into the laptop's webcam until the five
+   samples are captured. Recognition pauses, releases the webcam, then reloads
+   face profiles and resumes afterward. Assign **Level 1 Access** from the confirmation
+   screen for a grant test, or leave **No access** for a denial test.
+4. Present the enrolled face, watch the simulated decision in the terminal, and
+   check **Access log** in FastAPI. Press Ctrl+C when you want to stop all three processes.
+
+`make run-all` is available when you want both websites with the camera free.
+Both launch targets can also be run without Make. After activating the Python
+environment, use `python -m scripts.run_local run-all` or
+`python -m scripts.run_local run-pi-sim` from the project folder. The equivalent
+setup check is `python -m scripts.check_local_setup`.
+
+**Pi view** shows the selected camera's live preview, its lock state, and recent
+attempts from the current Java session. **Access log** shows stored attempts from
+MySQL. **Locks** lists configured pins and lets an administrator register a lock
+on an online camera. This controller setup has one configured output, BCM GPIO 17.
+To try Add Lock with the default simulated lock disabled, run
+`make run-pi-sim SIM_DEFAULT_LOCK=0` in a checkout without `data/locks.json`.
+Locks added from the website apply to the current controller session.
 
 ### 4. Raspberry Pi and lock
+
+Use `scripts/setup_pi.sh` on the Pi, then run `python3 main.py` from the project folder.
 
 

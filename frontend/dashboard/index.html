@@ -5,8 +5,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Users | Biometric Security</title>
-    <link rel="stylesheet" href="/static/css/styles.css">
-    <script type="module" src="/static/js/dashboard.js"></script>
+    <link rel="stylesheet" href="/static/css/styles.css?v=pi-dashboard">
+    <script type="module" src="/static/js/dashboard.js?v=pi-dashboard"></script>
 </head>
 <body>
     <aside class="sidebar">
@@ -20,6 +20,12 @@
             </a>
             <a class="nav-item" href="/dashboard/logs/">
                 <img src="/static/assets/log.svg" width="18" height="18" alt="">Access log
+            </a>
+            <a class="nav-item" href="/dashboard/locks/">
+                <img src="/static/assets/detail-lock.svg" width="18" height="18" alt="">Locks
+            </a>
+            <a class="nav-item" href="/dashboard/pi/">
+                <img src="/static/assets/preview-camera.svg" width="18" height="18" alt="">Pi view
             </a>
         </nav>
         <div class="sidebar-role">
@@ -126,6 +132,10 @@
                         <div><dt>Face profile</dt><dd id="detail-profile"></dd></div>
                         <div><dt>Enrolled on</dt><dd id="detail-date"></dd></div>
                     </dl>
+                    <div class="detail-row">
+                        <button id="edit-employee-details" class="button" type="button">Edit Employee</button>
+                        <p id="edit-employee-status" role="status"></p>
+                    </div>
                 </div>
 
                 <section class="panel detail-panel" aria-labelledby="permission-title">
@@ -140,10 +150,10 @@
                         </div>
                         <div id="detail-permission"></div>
                     </div>
-                    <p id="pending-permission-note" hidden>
-                        Access levels need a face profile. Stop main.py on the Pi, run this from the project folder, then set the level here:
-                        <code id="detail-command" class="enroll-command"></code>
-                    </p>
+                    <div class="detail-row" id="pending-permission-note" hidden>
+                        <p>Enroll a face before assigning an access level.</p>
+                        <button id="enroll-existing" class="button" type="button">Enroll Face</button>
+                    </div>
                 </section>
 
                 <section class="panel detail-panel detail-row" aria-labelledby="remove-title">
@@ -158,12 +168,12 @@
                 <div class="page-heading">
                     <div>
                         <h1 id="enrollment-title" tabindex="-1">Enroll user</h1>
-                        <p>Add an employee and preview the camera before saving.</p>
+                        <p>Save an employee and capture their face profile.</p>
                     </div>
                 </div>
                 <ol class="enrollment-steps" aria-label="Enrollment progress">
                     <li aria-current="step">Employee details</li>
-                    <li>Camera preview</li>
+                    <li>Face capture</li>
                     <li>Confirmation</li>
                 </ol>
 
@@ -174,43 +184,38 @@
                         <label>First name<input name="first_name" maxlength="50" autocomplete="off" required></label>
                         <label>Last name<input name="last_name" maxlength="50" autocomplete="off" required></label>
                         <label>Email<input name="email" type="email" maxlength="100" autocomplete="off" required></label>
-                        <label>Employee ID<input name="employee_id" maxlength="30" autocomplete="off" required></label>
+                        <label>Employee ID<input name="employee_id" maxlength="20" pattern="[A-Za-z0-9_\-]{1,20}" title="Use 1-20 letters, digits, underscores, or hyphens." autocomplete="off" required></label>
                         <div class="enrollment-actions">
                             <button class="button" type="button" data-close-enrollment>Cancel</button>
-                            <button class="button primary" type="submit">Continue to preview</button>
+                            <button class="button primary" type="submit">Continue to enrollment</button>
                         </div>
+                        <p id="employee-details-error" class="save-error" role="alert" hidden></p>
                     </form>
                     <aside class="panel enrollment-panel">
                         <span class="icon-box blue"><img src="/static/assets/enroll-camera.svg" alt=""></span>
                         <h2>Before you begin</h2>
-                        <p>Have the employee’s ID ready. The camera preview is optional.</p>
+                        <p>Have the employee's ID ready and make sure the device camera is free.</p>
                     </aside>
                 </div>
 
+                <!-- enrollment.js streams sample progress and offers saving the employee for later capture. -->
                 <div id="camera-step" class="enrollment-grid camera-grid" hidden>
                     <div class="panel enrollment-panel">
-                        <div><h2 id="camera-title" tabindex="-1">Camera preview</h2><p id="preview-employee"></p></div>
-                        <div class="camera-preview">
-                            <div class="camera-label"><img src="/static/assets/preview-camera.svg" alt="">Camera preview</div>
-                            <div id="camera-placeholder" class="camera-placeholder">
-                                <img src="/static/assets/preview-face.svg" alt="">
-                                <span>PLACEHOLDER, FACE DETECTION NOT IMPLEMENTED</span>
-                            </div>
-                            <video id="enrollment-video" autoplay muted playsinline hidden></video>
-                        </div>
+                        <div><h2 id="camera-title" tabindex="-1">Capture face</h2><p id="preview-employee"></p></div>
+                        <progress id="capture-progress" max="5" value="0" aria-label="Face samples captured"></progress>
                         <p id="camera-status" role="status"></p>
                         <p id="save-error" class="save-error" role="alert" hidden></p>
                         <div class="enrollment-actions">
                             <button id="edit-employee" class="button" type="button">Back</button>
                             <button class="button" type="button" data-close-enrollment>Cancel</button>
-                            <button id="start-camera" class="button" type="button">Start camera</button>
-                            <button id="save-employee" class="button primary" type="button">Save pending enrollment</button>
+                            <button id="save-employee" class="button" type="button">Finish later</button>
+                            <button id="start-enrollment" class="button primary" type="button">Start enrollment</button>
                         </div>
                     </div>
                     <aside class="panel enrollment-panel">
                         <span class="icon-box blue"><img src="/static/assets/enroll-face.svg" alt=""></span>
-                        <h2>Preview only</h2>
-                        <p>The camera feed stays in this browser. Saving adds the employee to the database; the face profile is captured afterwards with the lockbox camera on the Pi.</p>
+                        <h2>Device camera</h2>
+                        <p>Have the employee look into the camera connected to the device running the server. Keep other faces out of view until all five samples are captured.</p>
                     </aside>
                 </div>
 
@@ -219,10 +224,14 @@
                     <h2 id="confirmation-title" tabindex="-1">Employee saved</h2>
                     <p><strong id="saved-name"></strong> · <span id="saved-id"></span></p>
                     <div id="saved-status" class="confirmation-status"></div>
-                    <p>
-                        To finish, stop main.py on the Pi and run this from the project folder. Then set an access level here.
-                        <code id="saved-command" class="enroll-command"></code>
-                    </p>
+                    <p id="saved-next"></p>
+                    <!-- JavaScript reveals this form after the employee has an enrolled face. -->
+                    <form id="enrolled-access-form" class="enrollment-panel" hidden>
+                        <label>Access level<select name="level"></select></label>
+                        <button class="button primary" type="submit">Save access level</button>
+                        <p id="enrolled-access-status" role="status"></p>
+                        <p id="enrolled-access-error" class="save-error" role="alert" hidden></p>
+                    </form>
                     <div class="enrollment-actions">
                         <button class="button" type="button" data-close-enrollment>Back to users</button>
                     </div>
@@ -230,6 +239,21 @@
             </section>
         </main>
     </div>
+
+    <!-- dashboard.js fills this form from the selected employee and saves by internal user ID. -->
+    <dialog id="edit-employee-dialog" aria-labelledby="edit-employee-title">
+        <form id="edit-employee-form" class="enrollment-panel">
+            <h2 id="edit-employee-title">Edit Employee</h2>
+            <label>First name<input name="first_name" maxlength="50" required autofocus></label>
+            <label>Last name<input name="last_name" maxlength="50" required></label>
+            <label>Employee ID<input name="employee_id" maxlength="30" required></label>
+            <p id="edit-employee-error" class="save-error" role="alert" hidden></p>
+            <div class="enrollment-actions">
+                <button id="cancel-edit-employee" class="button" type="button">Cancel</button>
+                <button id="save-employee-edit" class="button primary" type="submit">Save changes</button>
+            </div>
+        </form>
+    </dialog>
 
     <dialog id="user-action" aria-labelledby="user-action-title" aria-describedby="user-action-description">
         <form id="user-action-form" class="enrollment-panel">

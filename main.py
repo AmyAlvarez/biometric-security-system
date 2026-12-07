@@ -1,4 +1,6 @@
 from pathlib import Path
+import os
+import signal
 import shutil
 import socket
 import subprocess
@@ -8,7 +10,10 @@ import json
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from computer_vision.camera import Camera
+from backend.app.services.face_registry import registry_write_lock
+from computer_vision.camera import Camera, CameraError
+from computer_vision.camera_handoff import enrollment_requested
+from computer_vision.camera_preview import CameraPreview
 from computer_vision.feature_extraction import FaceExtractor
 from computer_vision.matching import load_profile, match
 
@@ -20,6 +25,7 @@ JAR = WEB_DIR / "target" / "biometric-web-0.0.1-SNAPSHOT.jar"
 JAVA_LOG = Path(__file__).resolve().parent / "java.log"
 JAVA_START_TIMEOUT = 60
 RECONNECT_GRACE = 30
+LOCAL_PI_SIMULATION = os.getenv("LOCAL_PI_SIMULATION") == "1" and os.getenv("LOCK_SIMULATE") == "1"
 REPLY_TIMEOUT = 5
 LEVEL_CHANGE_INTERVAL = 10
 LEVEL_CHANGES = 3
@@ -44,6 +50,7 @@ lock_count = -1
 last_level_change = time.time()
 level_changes = 0
 webcam = None
+preview = None
 extractor = None
 profiles = {}
 levels = {}
@@ -136,7 +143,11 @@ def connect():
             print("Connected to Java")
             return
         except OSError:
-            if time.time() - first_try > RECONNECT_GRACE:
+            if LOCAL_PI_SIMULATION:
+                # The launcher owns Java, including its shutdown and restart.
+                if time.time() - first_try > JAVA_START_TIMEOUT:
+                    raise SystemExit("The local Java camera bridge did not start on port 5050.")
+            elif time.time() - first_try > RECONNECT_GRACE:
                 if launched_at is None or time.time() - launched_at > JAVA_START_TIMEOUT:
                     start_java()
                     launched_at = time.time()
@@ -221,15 +232,25 @@ def attempt(user, level):
     who = user if user is not None else "unknown face"
     print("Camera " + camera + " attempt: " + who + " (user " + str(user_id) + ", level " + str(level) + ", score " + format(last_score, ".2f") + ") -> " + reply)
     
+def load_face_profiles():
+    global profiles, levels, user_ids, levels_mtime
+    with registry_write_lock():
+        profiles = {p.stem: load_profile(p) for p in FACES_DIR.glob("*.npy")}
+        levels = json.loads(LEVELS_FILE.read_text()) if LEVELS_FILE.exists() else {}
+        user_ids = json.loads(USER_IDS_FILE.read_text()) if USER_IDS_FILE.exists() else {}
+        levels_mtime = file_mtime(LEVELS_FILE)
+    missing = [name for name in profiles if name not in user_ids]
+    print("Loaded " + str(len(profiles)) + " face profile(s)" + (", missing user IDs for: " + str(missing) if missing else ""))
+
+
 def load_faces():
-    global profiles, levels, user_ids, locks
-    profiles = {p.stem: load_profile(p) for p in FACES_DIR.glob("*.npy")}
-    levels = json.loads(LEVELS_FILE.read_text()) if LEVELS_FILE.exists() else {}
-    user_ids = json.loads(USER_IDS_FILE.read_text()) if USER_IDS_FILE.exists() else {}
+    global locks
+    load_face_profiles()
     if LOCKS_FILE.exists():
         locks = {int(pin): int(level) for pin, level in json.loads(LOCKS_FILE.read_text()).items()}
-    missing = [name for name in profiles if name not in user_ids]
-    print("Loaded " + str(len(profiles)) + " face profile(s)" + (", missing user IDs for: " + ", ".join(missing) if missing else ""))
+    elif LOCAL_PI_SIMULATION and os.getenv("SIM_DEFAULT_LOCK", "1") == "1":
+        locks = {17: 1}
+
 
 def file_mtime(path):
     try:
@@ -267,7 +288,9 @@ def reload_levels():
 
 def detect():
     # Returns (name or None, access level, whether a face was seen) for one camera frame.
-    vector = extractor.extract(webcam.capture())
+    frame = webcam.capture()
+    preview.submit(camera, frame)
+    vector = extractor.extract(frame)
     if vector is None:
         return None, NO_ACCESS, False
     global last_score
@@ -302,8 +325,9 @@ def process(user, level, face_seen):
         attempt(user, level)
 
 def start():
-    global webcam, extractor
-    webcam = Camera().open()
+    global webcam, extractor, preview
+    webcam = Camera()
+    preview = CameraPreview()
     extractor = FaceExtractor()
     load_faces()
     while(1):
@@ -317,11 +341,37 @@ def start():
 
 def run():
     start()
-    while(1):
+    paused = False
+    retry_camera_at = 0.0
+    while True:
         try:
-            reload_levels()
-            process(*detect())
+            if enrollment_requested():
+                if not paused:
+                    close_locks()
+                    webcam.close()
+                    reset_decision()
+                    paused = True
+                    print("Recognition paused for enrollment.")
+            elif paused and time.monotonic() >= retry_camera_at:
+                try:
+                    webcam.open()
+                except CameraError as error:
+                    print(f"Waiting to reopen the recognition camera: {error}")
+                    retry_camera_at = time.monotonic() + 2
+                else:
+                    load_face_profiles()
+                    paused = False
+                    print("Recognition resumed.")
 
+            if not paused:
+                try:
+                    reload_levels()
+                    process(*detect())
+                except CameraError:
+                    if not enrollment_requested():
+                        raise
+
+            # Keep Java online and its existing lockout countdown running during enrollment.
             reply = send("CLOCK", camera)
             if reply.startswith("OK "):
                 count = int(reply.split(" ")[1])
@@ -335,5 +385,17 @@ def run():
 
         time.sleep(0.1)
 
+def stop_on_sigterm(signum, frame):
+    raise SystemExit(0)
+
+
 if __name__ == "__main__":
-    run()
+    if LOCAL_PI_SIMULATION:
+        signal.signal(signal.SIGTERM, stop_on_sigterm)
+    try:
+        run()
+    except CameraError as error:
+        sys.exit(f"Recognition camera error: {error}. Check camera permissions and close other camera apps.")
+    finally:
+        if webcam is not None:
+            webcam.close()

@@ -42,6 +42,13 @@ public class SecurityLock
 
 	private static final boolean SIMULATED =
 			"1".equals(System.getenv("LOCK_SIMULATE")) || !pinctrlInstalled();
+
+	// Expose the active GPIO mode so the dashboard can label simulated controller status.
+	public static boolean simulated()
+	{
+		return SIMULATED;
+	}
+
 	private static final Pattern LEVEL = Pattern.compile("\\|\\s*(hi|lo)\\b");
 	private static final List<SecurityLock> ALL = new CopyOnWriteArrayList<>();
 	private static final ScheduledExecutorService TIMER = Executors.newSingleThreadScheduledExecutor(r -> {

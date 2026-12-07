@@ -2,7 +2,9 @@
 package com.biometric.logic;
 
 import java.time.LocalDateTime;
+import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Vector;
 import java.util.Base64;
 
@@ -16,6 +18,13 @@ public class CameraLogic {
     private LockLogic lockControls;
     private int connectedInterface;
     private String cameraCode = null;
+    private long lastClockMillis;
+    private final ArrayDeque<Attempt> recentAttempts = new ArrayDeque<>();
+
+    // These records are served to the live dashboard from this camera's current Java session.
+    public record Attempt(int userId, String result, String reason, String attemptedAt) {}
+    public record Snapshot(int id, boolean online, long lockoutSeconds, int failedAttempts,
+            int maxFailedAttempts, List<LockLogic.Snapshot> locks, List<Attempt> recentAttempts) {}
 
     public CameraLogic() {
 
@@ -36,49 +45,60 @@ public class CameraLogic {
         }
     }
 
-    public synchronized boolean addLock(
-            int pin,
-            int level,
-            Object o) {
+    // Keep the existing entry point used by Swing and bridge restores. Both paths share registration.
+    public synchronized boolean addLock(int pin, int level, Object request) {
+        return request instanceof NewLockRequest && registerLock(pin, level);
+    }
 
-        if (o instanceof NewLockRequest) {
-
-            boolean pinClaimed = false;
-
-            synchronized (GlobalFlags.class) {
-
-                for (int i = 0;
-                     i < GlobalFlags.availableInterfacePins.size();
-                     i++) {
-
-                    if (GlobalFlags.availableInterfacePins.get(i) == pin) {
-
-                        System.out.println(
-                            GlobalFlags.availableInterfacePins.toString()
-                        );
-
-                        GlobalFlags.availableInterfacePins.remove(i);
-
-                        System.out.println(
-                            GlobalFlags.availableInterfacePins.toString()
-                        );
-
-                        pinClaimed = true;
-                        break;
-                    }
-                }
-            }
-
-            if (pinClaimed) {
-
-                lockControls.add(pin, level);
-                lockControls.updateLocks(userAccessLevel);
-
-                return true;
-            }
+    public synchronized boolean registerLock(int pin, int level) {
+        if (level < 1 || level > 4 || !SecurityLock.SAFE_PINS.contains(pin)) {
+            throw new IllegalArgumentException("Choose a supported GPIO pin and an access level from 1 to 4");
         }
+        // Claim each GPIO pin once across all cameras, after the lock has been registered.
+        synchronized (GlobalFlags.class) {
+            if (!GlobalFlags.availableInterfacePins.contains(pin)) {
+                return false;
+            }
+            // A new lock starts closed and waits for the next authorized access attempt.
+            lockControls.add(pin, level);
+            GlobalFlags.availableInterfacePins.remove(Integer.valueOf(pin));
+            return true;
+        }
+    }
 
-        return false;
+    // Use the camera monitor so a level edit and an access attempt cannot update locks at the same time.
+    public synchronized boolean changeLockLevel(int pin, int level) {
+        return lockControls.changeRequiredLevel(pin, level);
+    }
+
+    // During an active lockout, reset the applied access level before clearing the tracker.
+    public synchronized void clearLockout() {
+        long now = System.currentTimeMillis();
+        if (lockout.isLockedOut(now)) {
+            applyLevel(0);
+            lockout.clear();
+        }
+    }
+
+    // The Python bridge sends CLOCK messages. A recent one means the camera is online.
+    public synchronized boolean online(long now) {
+        return lastClockMillis != 0 && now - lastClockMillis < 5000;
+    }
+
+    // Refresh an expired lockout and copy the status for the dashboard in one synchronized read.
+    public synchronized Snapshot snapshot() {
+        long now = System.currentTimeMillis();
+        lockout.isLockedOut(now);
+        return new Snapshot(connectedInterface, online(now), lockout.secondsLeft(now), lockout.getFailures(),
+                lockout.getMaxFailed(), lockControls.snapshot(), List.copyOf(recentAttempts));
+    }
+
+    // Keep the newest 50 attempts in memory for this camera's live history.
+    private void recordAttempt(int userId, String result, String reason) {
+        recentAttempts.addFirst(new Attempt(userId, result, reason, LocalDateTime.now().toString()));
+        if (recentAttempts.size() > 50) {
+            recentAttempts.removeLast();
+        }
     }
 
     // Bridge command ADDLOCK: Python re-adds the locks it knows about after Java restarts.
@@ -112,7 +132,9 @@ public class CameraLogic {
 
         if (lockout.isLockedOut(now)) {
             applyLevel(0);
-            writeLog(userId, false);
+            boolean logged = writeLog(userId, false);
+            recordAttempt(userId, logged ? "DENIED" : "ERROR",
+                    logged ? "Camera locked out" : "Could not write to the global access log");
             StatusSignals.get().stillLockedOut(lockout.getLockedUntil());
             return "LOCKED_OUT " + lockout.secondsLeft(now);
         }
@@ -122,6 +144,8 @@ public class CameraLogic {
         if (!writeLog(userId, granted)) {
             applyLevel(0);
             StatusSignals.get().denied();
+            // Report a log failure in the live feed even when MySQL could not store an attempt.
+            recordAttempt(userId, "ERROR", "Could not write to the global access log");
             return "DENIED log-failed";
         }
 
@@ -129,6 +153,7 @@ public class CameraLogic {
             lockout.recordSuccess();
             applyLevel(level);
             StatusSignals.get().granted();
+            recordAttempt(userId, "GRANTED", "Access granted");
             return "GRANTED";
         }
 
@@ -136,11 +161,13 @@ public class CameraLogic {
 
         if (lockout.recordFailure(now)) {
             StatusSignals.get().lockoutStarted(lockout.getLockedUntil());
+            recordAttempt(userId, "DENIED", "Lockout started");
             return "LOCKED_OUT " + lockout.secondsLeft(now);
         }
 
         StatusSignals.get().denied();
 
+        recordAttempt(userId, "DENIED", userId == 0 ? "Unknown face" : "No eligible lock at this access level");
         return "DENIED " + lockout.getFailures() + "/" + lockout.getMaxFailed();
     }
 
@@ -279,6 +306,8 @@ public class CameraLogic {
     public synchronized void clock() {
         lockControls.clock();
         long now = System.currentTimeMillis();
+        // The dashboard uses this bridge heartbeat to decide whether the camera is online.
+        lastClockMillis = now;
         boolean lockedOut = lockout.isLockedOut(now);
         StatusSignals.get().update(lockControls.anyOpen(), lockedOut ? lockout.getLockedUntil() : 0);
     }
