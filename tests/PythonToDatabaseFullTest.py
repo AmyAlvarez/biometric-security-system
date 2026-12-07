@@ -241,7 +241,7 @@ while(1):
         else:
             if level_changes < LEVEL_CHANGES and not(hasRunUserTests):
                 print("runing:")
-                print(send("NEWUSER", "Admin1", "Admin1", "Billy", "Bob", "billy@gmail.edu", "ID 123456"))
+                print(send("NEWUSER", "EMP004", "Ayoung6192", "Billy", "Bob", "billy@gmail.edu", "ID 123456"))
                 print("ran")
                 hasRunUserTests = True
 
