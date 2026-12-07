@@ -1,4 +1,3 @@
-
 package com.biometric.logic;
 
 import java.time.LocalDateTime;
@@ -9,90 +8,125 @@ import java.util.Base64;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 
-public class CameraLogic {
-
+// A class to handle the logic for each camera
+// (Each camera should have its own unique instance of this class)
+public class CameraLogic 
+{
+    // Stores the access level of the current user (is zero if no user is in view of camera)
     private int userAccessLevel;
+
+    // Tracks wether the user has been locked out of updating locks for to many invalid attempts
     private final LockoutTracker lockout = LockoutTracker.fromEnvironment();
+
+    // Stores the associated lock contols logic (each camera has exactly one LockLogic associated with it)
+    // LockLogic stores all of the locks associated with the camera and controls them
     private LockLogic lockControls;
+
+    // Stores the camera's identifier number
     private int connectedInterface;
+
+    // Stores the security key associated with the camera.
+    // This validation key makes it so only the associated camera can make calls to this system.
+    // Which in turn protects the system from being accessed by bad faith actors
+    // (Essentiallly each camera & its logic stores identical security keys to validate eachother) 
     private String cameraCode = null;
 
-    public CameraLogic() {
-
+    // A CameraLogic object should be generated and stored by each new camera upon startup
+    public CameraLogic() 
+    {
+        // Creates a lock control logic instance for the associated camera
         lockControls = new LockLogic();
 
-        synchronized (GlobalFlags.class) {
-
+        // Makes it so only one camera object can modify the GlobalFlags at once to protect the system
+        synchronized (GlobalFlags.class) 
+        {
+            // Sets the camera's identifier number 
             connectedInterface = GlobalFlags.interfaces.size();
+
+            // Stores this camera on the system so that the Request objects can retrieve data from it
             GlobalFlags.interfaces.add(this);
 
-            if (GlobalFlags.availableInterfacePins == null) {
+            // Checks if the available pins have be setup 
+            if (GlobalFlags.availableInterfacePins == null) 
+            {
+                // Pins have to be setup so we store the Pi's pins in a temporary array for easy convertion to a vector
+                Integer RaspberryPiPins[] = {12, 13, 16, 17, 18, 19, 20, 21, 25, 26}; // GPIO 17 = pin 11, the lock's MOSFET signal. 0-8 go HIGH at boot; see SecurityLock.SAFE_PINS
 
-                Integer RaspberryPiPins[] = {17}; // GPIO 17 = pin 11, the lock's MOSFET signal. 0-8 go HIGH at boot; see SecurityLock.SAFE_PINS
-
-                GlobalFlags.availableInterfacePins =
-                    new Vector<>(Arrays.asList(RaspberryPiPins));
+                // Converts the pins to a vector and stores the pins globally
+                GlobalFlags.availableInterfacePins = new Vector<>(Arrays.asList(RaspberryPiPins));
             }
         }
     }
 
-    public synchronized boolean addLock(
-            int pin,
-            int level,
-            Object o) {
-
-        if (o instanceof NewLockRequest) {
-
+    // Helper local method to support NewLockRequest 
+    public synchronized boolean addLock(int pin, int level, Object o) 
+    {
+        // Validates the requester as a valid NewLockRequest (Protection from bad faith actor)
+        if (o instanceof NewLockRequest) 
+        {
+            // Temp boolean to store if the selected pin is already valid & usable
             boolean pinClaimed = false;
 
-            synchronized (GlobalFlags.class) {
-
-                for (int i = 0;
-                     i < GlobalFlags.availableInterfacePins.size();
-                     i++) {
-
-                    if (GlobalFlags.availableInterfacePins.get(i) == pin) {
-
-                        System.out.println(
-                            GlobalFlags.availableInterfacePins.toString()
-                        );
-
+            // Makes it so only one camera object can modify the GlobalFlags at once to protect the system
+            synchronized (GlobalFlags.class) 
+            {
+                // Checks if "pin" is a vlaid and available pin 
+                for (int i = 0; i < GlobalFlags.availableInterfacePins.size(); i++) 
+                {
+                    // Checks if pin is contained in availableInterfacePins
+                    if (GlobalFlags.availableInterfacePins.get(i) == pin) 
+                    {
+                        // Pin was available so we remove it from the list of available pins 
                         GlobalFlags.availableInterfacePins.remove(i);
 
-                        System.out.println(
-                            GlobalFlags.availableInterfacePins.toString()
-                        );
-
+                        // Marks the pin as valid for setup
                         pinClaimed = true;
+
+                        // Stops iterating through the list since we found the object
                         break;
                     }
                 }
             }
 
-            if (pinClaimed) {
-
+            // Checks if we want to setup the pin
+            if (pinClaimed) 
+            {
+                // We want to setup the pin so we add a new lock to the lock controls
                 lockControls.add(pin, level);
+
+                // Updates the locks  
                 lockControls.updateLocks(userAccessLevel);
 
+                // Returns that we were able to generate lock at given pin
                 return true;
             }
         }
 
+        // Reurns that we were able to generate lock at given pin
         return false;
     }
 
-    // Bridge command ADDLOCK: Python re-adds the locks it knows about after Java restarts.
-    // Authorized by this camera's key instead of admin credentials (the key is only ever
-    // handed to the Python process that created the camera).
-    public synchronized String restoreLock(int pin, int level, String key) {
-
-        if (!validKey(key)) {
+    // Bridge command ADDLOCK: 
+    // A unique re-add lock command for using if Java requires restarts.
+    // Authorized by camera's key instead of admin credentials 
+    public synchronized String restoreLock(int pin, int level, String key) 
+    {
+        // Checks if the connected camera is actually making the request
+        if (!validKey(key)) 
+        {
+            // A bad faith actor has attempted access
             return "Error invalid key!";
         }
 
-        boolean ok = addLock(pin, level, new NewLockRequest(null, null, pin, connectedInterface, level));
+        // Checks if we can add the pin and adds it if possible
+        if (addLock(pin, level, new NewLockRequest(null, null, pin, connectedInterface, level)))
+        {
+            // Adding the lock was successful
+            return "Lock added to pin: " + pin;
+        }
 
-        return ok ? "Lock added to pin: " + pin : "Invalid pin number!";
+        // Adding the lock failed
+        return "Invalid pin number!";
     }
 
     // Bridge command ACCESS: one face decision from the camera (Use Cases 3 and 4).
@@ -102,55 +136,93 @@ public class CameraLogic {
     //  3. Granted only for a known user (userId > 0) whose level opens at least one lock.
     //  4. Denials count toward the lockout; a grant resets the count.
     // Replies: GRANTED | DENIED <n>/<max> | DENIED log-failed | LOCKED_OUT <seconds>
-    public synchronized String access(String key, int userId, int level) {
-
-        if (!validKey(key)) {
+    public synchronized String access(String key, int userId, int level) 
+    {
+        // Checks if the connected camera is actually making the request
+        if (!validKey(key)) 
+        {
+            // A bad faith actor has attempted access
             return "Error invalid key!";
         }
 
+        // Grab current system time
         long now = System.currentTimeMillis();
 
-        if (lockout.isLockedOut(now)) {
+        // Verify if the system is already locked
+        if (lockout.isLockedOut(now)) 
+        {
+            // System lock is still required, locking all locks
             applyLevel(0);
+            // Add log of failed access attempt
             writeLog(userId, false);
+            // Set flag as being locked out
             StatusSignals.get().stillLockedOut(lockout.getLockedUntil());
+            // Return that user has been locked out of system & current time left in lockout
             return "LOCKED_OUT " + lockout.secondsLeft(now);
         }
 
+        // Checks for valid access information
         boolean granted = userId > 0 && level > 0 && lockControls.allowsAny(level);
 
-        if (!writeLog(userId, granted)) {
+        // Checks if possible to add log
+        if (!writeLog(userId, granted)) 
+        {
+            // Rests locks after failed database connection
             applyLevel(0);
+            // Sets status as DENIED
             StatusSignals.get().denied();
+            // Returns that the log failed
             return "DENIED log-failed";
         }
 
-        if (granted) {
+        // Checks if able to grant access
+        if (granted) 
+        {
+            // Resets the lockout counter
             lockout.recordSuccess();
+            // Updates level to new approved access level
             applyLevel(level);
+            // Sets access to granted
             StatusSignals.get().granted();
+            // Returns update was sucessful
             return "GRANTED";
         }
 
+        // Error, invalid access info
         applyLevel(0);
 
-        if (lockout.recordFailure(now)) {
+        // Record the attempt as failed and see if we need to louckout the system
+        if (lockout.recordFailure(now)) 
+        {
+            // System lock require, too many failed attempts, update current status to reflect new lockout
             StatusSignals.get().lockoutStarted(lockout.getLockedUntil());
+            // Return that user has been locked out of system & current time left in lockout
             return "LOCKED_OUT " + lockout.secondsLeft(now);
         }
 
+        // Failed attempts did not meet required lockout thresehold simply deny access
         StatusSignals.get().denied();
 
+        // Return that status was denied and list how many failures have occured vs how many are allowed before lockout
         return "DENIED " + lockout.getFailures() + "/" + lockout.getMaxFailed();
     }
 
-    private boolean validKey(String key) {
+    // Checks if the camera's key matches the stored security key (protects against bad faith actors)
+    private boolean validKey(String key) 
+    {
+        // Returns if key exists and is a match to stored secuirty key
         return key != null && cameraCode != null && key.equals(cameraCode);
     }
 
-    private void applyLevel(int level) {
-        if (level != userAccessLevel) {
+    // Applies the new security level to locks (if not already at said level)
+    private void applyLevel(int level) 
+    {
+        // Checks that we are not already at given access level
+        if (level != userAccessLevel) 
+        {
+            // We were not at that access level store it as the new current user level
             userAccessLevel = level;
+            // Update locks to reflect new security level.
             lockControls.updateLocks(level);
         }
     }
@@ -161,137 +233,189 @@ public class CameraLogic {
     //  - Not set: the Spring service in this same Java process (ControlMain starts it).
     //  - Neither available: denied, unless ALLOW_UNLOGGED=1 (bench testing only).
     // Returns false if the attempt could not be recorded.
-    private boolean writeLog(int userId, boolean granted) {
-
+    private boolean writeLog(int userId, boolean granted) 
+    {
+        // Retrieves current system time
         String timeStamp = LocalDateTime.now().withNano(0).toString();
+
+        // Converts access granted or denied to an access level 
         String result = granted ? "1" : "0";
+
+        // Retrieves the local API URL for the backend database
         String backendUrl = System.getenv("BACKEND_API_URL");
 
-        try {
-
-            if (backendUrl != null && !backendUrl.isBlank()) {
+        // Attempts to update database
+        try 
+        {
+            // Validates local backend database API URL
+            if (backendUrl != null && !backendUrl.isBlank()) 
+            {
+                // Stored database API URL is valid add the log
                 new RemoteAccessLogService().addLog(userId, timeStamp, result);
+                // return success
                 return true;
             }
 
-            if (GlobalFlags.accessLogs != null) {
+            // Attempts to direct upload to Alexis's database (if currently exists)
+            if (GlobalFlags.accessLogs != null) 
+            {
+                // Exists so upload to database
                 GlobalFlags.accessLogs.addLog(userId, timeStamp, result);
+                // return success
                 return true;
             }
 
-            if ("1".equals(System.getenv("ALLOW_UNLOGGED"))) {
+            // Early testing code that for some reason breaks the code if I remove it
+            if ("1".equals(System.getenv("ALLOW_UNLOGGED"))) 
+            {
+                // Prints that the granted access level doesn't exist
                 System.err.println("WARNING: ALLOW_UNLOGGED=1, attempt not recorded (user " + userId + ", " + (granted ? "GRANTED" : "DENIED") + ")");
+                // Returns that the update "should" have been successful
                 return true;
             }
 
+            // Error both databses failed
             System.err.println("No access log available (set BACKEND_API_URL and PI_API_KEY): denying");
+            // Return unsucessful database update
             return false;
 
-        } catch (Exception e) {
-
+        } catch (Exception e) 
+        {
+            // Runtime error caught that prevent log from being written
             System.err.println("Access log FAILED, denying: " + e);
+            // Return unsucessful database update
             return false;
         }
     }
 
-    public synchronized String updateLocks(
-            int level,
-            String key) {
-
-        if (key == null || !key.equals(cameraCode) ||
-            cameraCode == null) {
-
+    // Used to update locks (has mostlu been replaced by access)
+    public synchronized String updateLocks(int level, String key) 
+    {
+        // Checks if the connected camera is actually making the request
+        if (!validKey(key)) 
+        {
+            // A bad faith actor has attempted access
             return "Error invalid key!";
         }
 
-        if (level == userAccessLevel) {
+        // Checks if we are already in given state
+        if (level == userAccessLevel) 
+        {
+            // We are already in the given state so we don't need to change the loks' statuses
             return "Error already at this access level!";
         }
 
         // Only lowering is allowed here (e.g. the person walked away). Opening must go through
         // ACCESS so the attempt is logged first and the lockout is enforced.
-        if (level > userAccessLevel) {
+        if (level > userAccessLevel) 
+        {
             return "Error use ACCESS to raise the access level";
         }
 
+        // Applies the new level to all of the locks
         applyLevel(level);
 
+        // Returns we were able to update the locks
         return "Success";
     }
 
-    public synchronized String generateKey() throws Exception {
+    // Generates a security key for the connected camera to help us validate the origin of any method calls being made
+    public synchronized String generateKey() throws Exception 
+    {
+        // Checks that we have not already generated a security key locally 
+        // A camera should only ever have one key so this method can only be called once 
+        // By only allowing this code to run once we prevent any other systems from overwritting the key and locking out the camera
+        if (cameraCode == null) 
+        {
+            // Key has not been generated
+            // Create a new key generator to make us a unique key using Advanced Encryption Standard
+            KeyGenerator generator = KeyGenerator.getInstance("AES");
 
-        if (cameraCode == null) {
-
-            KeyGenerator generator =
-                KeyGenerator.getInstance("AES");
-
+            // Sets generator to generate AES-256 (256-bit Advanced Encryption Standard) key
             generator.init(256);
 
+            // Creates the key
             SecretKey Code = generator.generateKey();
 
-            cameraCode = Base64.getEncoder()
-                .encodeToString(Code.getEncoded());
+            // Creates an encoder and converts the key's bits into a easy to store/transfer String object
+            cameraCode = Base64.getEncoder().encodeToString(Code.getEncoded());
 
+            // Returns the key to the camera
             return cameraCode;
         }
 
+        // Key already exists failed attempt
         return "Error key already generated!";
     }
 
-    public static void main(String[] args) {
+    // Very early validation code used to debug CameraLogic.java in case of extreme issue:
 
-        CameraLogic testCamera = new CameraLogic();
+    // public static void main(String[] args) 
+    // {
 
-        String s;
+    //     CameraLogic testCamera = new CameraLogic();
 
-        try {
-            s = testCamera.generateKey();
-        } catch (Exception e) {
-            s = "error";
-        }
+    //     String s;
 
-        System.out.println(
-            s + testCamera.updateLocks(1, s)
-        );
+    //     try 
+    //     {
+    //         s = testCamera.generateKey();
+    //     } 
+    //     catch (Exception e) 
+    //     {
+    //         s = "error";
+    //     }
 
-        try {
-            s = testCamera.generateKey();
-        } catch (Exception e) {
-            s = "error";
-        }
+    //     System.out.println(s + testCamera.updateLocks(1, s));
 
-        System.out.println(
-            s + testCamera.updateLocks(1, s)
-        );
+    //     try 
+    //     {
+    //         s = testCamera.generateKey();
+    //     } 
+    //     catch (Exception e) 
+    //     {
+    //         s = "error";
+    //     }
 
-        NewLockRequest test =
-            new NewLockRequest("", "", 1, 0, 0);
+    //     System.out.println(s + testCamera.updateLocks(1, s));
 
-        System.out.println(test.Execute());
+    //     NewLockRequest test = new NewLockRequest("", "", 1, 0, 0);
 
-        NewLockRequest test2 =
-            new NewLockRequest("", "", 1, 0, 0);
+    //     System.out.println(test.Execute());
 
-        System.out.println(test2.Execute());
-    }
+    //     NewLockRequest test2 = new NewLockRequest("", "", 1, 0, 0);
 
-    public synchronized void clock() {
+    //     System.out.println(test2.Execute());
+    // }
+
+    // A periodic clock method for the system to call to help update variables driven externally 
+    // This currently only includes any methods directly driven by the system clock or the lock sensors
+    public synchronized void clock() 
+    {
+        // Checks all of the locks to see if they are broken
         lockControls.clock();
+
+        // Retrieves the current system time
         long now = System.currentTimeMillis();
+
+        // Checks if we are still locked out
         boolean lockedOut = lockout.isLockedOut(now);
+
+        // Changes the lockout status to better reflect the current status
         StatusSignals.get().update(lockControls.anyOpen(), lockedOut ? lockout.getLockedUntil() : 0);
     }
 
-    public synchronized int getLockCount() {
+    // This is used by out Test.py script to help us reactivate the system after a crash
+    public synchronized int getLockCount() 
+    {
+        // Returns the current number of locks connected to the camera
         return lockControls.getLockCount();
     }
 
-    public synchronized String getLocks() {
+    // This is used by out Test.py script to help us reactivate the system after a crash
+    public synchronized String getLocks() 
+    {
+        // Returns the information necissary to reactivate all of the cameras
         return lockControls.getLockList();
-    }
-
-    public void end() {
-
     }
 }
