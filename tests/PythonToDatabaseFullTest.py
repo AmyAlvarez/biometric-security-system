@@ -244,6 +244,7 @@ while(1):
                 print(send("CHANGEUSERNAME", "EMP101", "Ayoung6192:)", "EMP101", "EMP004"))
 
                 print(send("PULLLOG", "EMP004", "Ayoung6192:)"))
+                time.sleep(20)
                 print("Logs should have printed above.")
                 ## time.sleep(20)
                 print(send("PULLUSERS", "EMP004", "Ayoung6192:)"))
@@ -267,12 +268,13 @@ while(1):
                 print(send("CHANGEUSERNAME", "EMP101", "Ayoung6192:)", "EMP101", "EMP004"))
                 print("^^ Reverted username back ^^")
 
-                print(send("CHANGERNAME", "EMP004", "Ayoung6192:)", "   Ryan    Cofer   ", "   R    Cofer   "))
+                print(send("CHANGERNAME", "EMP004", "Ayoung6192:)", "Ryan Cofer", "R Cofer"))
                 print(send("PULLUSERS", "EMP004", "Ayoung6192:)"))
                 print("User ID EMP004's name should now be \"R Cofer\"")
                 ## time.sleep(20)
-                print(send("CHANGERNAME", "EMP004", "Ayoung6192:)", "   R    Cofer   ", "   Ryan    Cofer   "))
+                print(send("CHANGERNAME", "EMP004", "Ayoung6192:)", "R Cofer", "Ryan Cofer"))
                 print("^^ Reverted username back ^^")
+                
                 ## print(send("NEWUSER", "EMP004", "Ayoung6192:)", "Billy", "Bob", "billy@gmail.edu", "EMP101"))
                 ## print(send("PULLUSERS", "EMP004", "Ayoung6192:)"))
 
