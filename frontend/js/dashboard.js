@@ -1,6 +1,7 @@
 // Dashboard logic: list, add, remove users; show logs
-import { changePermission, fetchAdmin, fetchUsers, removeUser, signOut } from "./api.js";
+import { changePermission, fetchUsers, removeUser } from "./api.js";
 import { setupEnrollment } from "./enrollment.js";
+import { initials, setupSession } from "./session.js";
 
 const byId = (id) => document.getElementById(id);
 const directory = byId("directory");
@@ -22,10 +23,6 @@ const accessLabels = new Map(
 
 let users = [];
 let selectedUser;
-
-function initials(name) {
-    return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
-}
 
 function badge(text, kind) {
     const element = document.createElement("span");
@@ -243,17 +240,5 @@ actionForm.addEventListener("submit", async (event) => {
 
 search.addEventListener("input", renderRows);
 retry.addEventListener("click", () => loadUsers({ restoreFocus: true }));
-byId("sign-out").addEventListener("click", signOut);
-
-async function loadAdmin() {
-    try {
-        const admin = await fetchAdmin();
-        byId("admin-name").textContent = admin.name;
-        byId("admin-initials").textContent = initials(admin.name);
-    } catch {
-        // Keep the generic "Security administrator" label.
-    }
-}
-
-loadAdmin();
+setupSession();
 loadUsers();

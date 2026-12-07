@@ -5,24 +5,19 @@ data/ folder in place of the Pi's face files.
 """
 
 import json
-import os
 
-os.environ.setdefault("DB_USER", "test")
-os.environ.setdefault("DB_PASSWORD", "test")
-os.environ.setdefault("PI_API_KEY", "test-key")
+import bcrypt
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-import bcrypt  # noqa: E402
-import numpy as np  # noqa: E402
-import pytest  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import create_engine, text  # noqa: E402
-from sqlalchemy.orm import sessionmaker  # noqa: E402
-from sqlalchemy.pool import StaticPool  # noqa: E402
-
-from backend.app.database.db import get_db  # noqa: E402
-from backend.app.main import app  # noqa: E402
-from backend.app.routes import admin  # noqa: E402
-from backend.app.services import face_registry  # noqa: E402
+from backend.app.database.db import get_db
+from backend.app.main import app
+from backend.app.routes import admin
+from backend.app.services import face_registry
 
 PASSWORD = "correct-horse-battery"
 
@@ -99,6 +94,8 @@ def test_dashboard_requires_admin(client):
     assert client.get("/logs").status_code == 401
     page = client.get("/dashboard/", follow_redirects=False)
     assert page.status_code == 303 and page.headers["location"] == "/login/"
+    log_page = client.get("/dashboard/logs/", follow_redirects=False)
+    assert log_page.status_code == 303 and log_page.headers["location"] == "/login/"
 
 
 def test_only_administrators_with_the_right_password_sign_in(client):

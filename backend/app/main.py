@@ -43,6 +43,13 @@ def dashboard(request: Request):
     return FileResponse(FRONTEND / "dashboard" / "index.html", headers=NO_STORE)
 
 
+@app.get("/dashboard/logs/", include_in_schema=False)
+def access_log_page(request: Request):
+    if not admin.has_session(request):
+        return RedirectResponse("/login/", status_code=303, headers=NO_STORE)
+    return FileResponse(FRONTEND / "dashboard" / "logs.html", headers=NO_STORE)
+
+
 @app.get("/auth/", include_in_schema=False)
 def authentication_page():
     return FileResponse(FRONTEND / "auth" / "index.html")

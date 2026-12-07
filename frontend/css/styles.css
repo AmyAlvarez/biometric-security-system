@@ -469,3 +469,20 @@ td.employee-id, .person .name, #preview-employee, #saved-name, #saved-id, #detai
     overflow-wrap: anywhere;
     user-select: all;
 }
+
+/* Access log */
+.badge-denied { background: #fff0ec; color: #9c352d; }
+.log-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.log-filters select {
+    min-height: 42px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: white;
+    color: var(--ink);
+    font-weight: 500;
+}
+.time-col { width: 21%; }
+.result-col { width: 14%; }
+td.log-time { color: var(--muted); font-variant-numeric: tabular-nums; }
+td.log-reason { color: var(--muted); }

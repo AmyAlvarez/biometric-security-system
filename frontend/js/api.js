@@ -62,6 +62,10 @@ export function removeUser(employeeId) {
     return request(userUrl(employeeId), { method: "DELETE" }, "Couldn't remove the user. Try again.");
 }
 
+export function fetchLogs() {
+    return request("/logs", {}, "Couldn't load the access log. Try again.");
+}
+
 export function fetchAdmin() {
     return request("/admin/me", {}, "Couldn't load your account.");
 }
