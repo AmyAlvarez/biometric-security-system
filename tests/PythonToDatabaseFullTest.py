@@ -241,6 +241,7 @@ while(1):
             level_changes += 1
         else:
             if level_changes < LEVEL_CHANGES and not(hasRunUserTests):
+                print(send("CHANGEPASSWORD", "EMP004", "PasswordIs1234", "EMP004", "Ayoung6192"))
                 print(send("PULLLOG", "EMP004", "Ayoung6192"))
                 print("Logs have finished printing.")
                 ## time.sleep(20)
@@ -256,7 +257,7 @@ while(1):
                 print(send("PULLUSERS", "EMP004", "PasswordIs1234"))
                 print("If userers were displayed, then password update was succesful")
                 ## time.sleep(20)
-                print(send("CHANGEPASSWORD", "EMP004", "Ayoung6192", "EMP004", "Ayoung6192"))
+                print(send("CHANGEPASSWORD", "EMP004", "PasswordIs1234", "EMP004", "Ayoung6192"))
                 hasRunUserTests = True
 
 
