@@ -228,8 +228,6 @@ while(1):
 while(1):
     try:
         if level_changes < LEVEL_CHANGES and time.time() - last_level_change >= LEVEL_CHANGE_INTERVAL:
-            if level_changes == 0:
-                print(send("PULLLOG", "EMP004", "Ayoung6192"))
             
             last_level_change = time.time()
 
@@ -244,8 +242,21 @@ while(1):
         else:
             if level_changes < LEVEL_CHANGES and not(hasRunUserTests):
                 print(send("PULLLOG", "EMP004", "Ayoung6192"))
+                print("Logs have finished printing.")
+                ## time.sleep(20)
+                print(send("PULLUSERS", "EMP004", "Ayoung6192"))
+                print("Users have finished printing.")
+                ## time.sleep(20)
+                print(send("PULLLOCKS", "EMP004", "Ayoung6192"))
+                print("Locks have finished printing.")
                 ## print(send("NEWUSER", "EMP004", "Ayoung6192", "Billy", "Bob", "billy@gmail.edu", "EMP101"))
-                ## print(send("NEWUSER", "EMP004", "Ayoung6192", "Billy", "Bob", "billy@gmail.edu", "EMP101"))
+                ## print(send("PULLUSERS", "EMP004", "Ayoung6192"))
+
+                print(send("CHANGEPASSWORD", "EMP004", "Ayoung6192", "EMP004", "1234"))
+                print(send("PULLUSERS", "EMP004", "1234"))
+                print("If userers were displayed, then password update was succesful")
+                ## time.sleep(20)
+                print(send("CHANGEPASSWORD", "EMP004", "Ayoung6192", "EMP004", "Ayoung6192"))
                 hasRunUserTests = True
 
 
