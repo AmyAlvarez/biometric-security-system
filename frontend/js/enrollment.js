@@ -59,14 +59,13 @@ export function setupEnrollment({ onOpen, onSaved, onClose, enrollmentBadge, per
 
     form.addEventListener("submit", (event) => {
         event.preventDefault();
-        const name = form.elements.namedItem("name");
-        const id = form.elements.namedItem("employee_id");
-        name.value = name.value.trim();
-        id.value = id.value.trim();
+        const fields = ["first_name", "last_name", "email", "employee_id"].map((name) => form.elements.namedItem(name));
+        fields.forEach((field) => { field.value = field.value.trim(); });
         if (!form.reportValidity()) return;
 
-        employee = { name: name.value, employee_id: id.value };
-        byId("preview-employee").textContent = `${employee.name} · ${employee.employee_id}`;
+        employee = Object.fromEntries(fields.map((field) => [field.name, field.value]));
+        byId("preview-employee").textContent =
+            `${employee.first_name} ${employee.last_name} · ${employee.employee_id}`;
         saveError.hidden = true;
         showStep(1);
         byId("camera-title").focus();
@@ -75,7 +74,7 @@ export function setupEnrollment({ onOpen, onSaved, onClose, enrollmentBadge, per
     byId("edit-employee").addEventListener("click", () => {
         stopCamera();
         showStep(0);
-        form.elements.namedItem("name").focus();
+        form.elements.namedItem("first_name").focus();
     });
 
     start.addEventListener("click", async () => {
@@ -132,6 +131,7 @@ export function setupEnrollment({ onOpen, onSaved, onClose, enrollmentBadge, per
             byId("saved-name").textContent = user.name;
             byId("saved-id").textContent = user.employee_id;
             byId("saved-status").replaceChildren(enrollmentBadge(user), permissionBadge(user));
+            byId("saved-command").textContent = user.enroll_command ?? "";
             showStep(2);
             byId("confirmation-title").focus();
         } catch (error) {

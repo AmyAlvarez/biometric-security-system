@@ -12,8 +12,10 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from backend.app.database.db import get_db
+from backend.app.routes.admin import require_admin
 
-router = APIRouter(prefix="/logs", tags=["Access Logs"])
+# Access history is for administrators only.
+router = APIRouter(prefix="/logs", tags=["Access Logs"], dependencies=[Depends(require_admin)])
 
 
 # Information required to create a log

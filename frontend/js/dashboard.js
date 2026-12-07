@@ -1,5 +1,5 @@
 // Dashboard logic: list, add, remove users; show logs
-import { changePermission, fetchUsers, removeUser } from "./api.js";
+import { changePermission, fetchAdmin, fetchUsers, removeUser, signOut } from "./api.js";
 import { setupEnrollment } from "./enrollment.js";
 
 const byId = (id) => document.getElementById(id);
@@ -66,7 +66,11 @@ function showDetails(user) {
         ? dateFormat.format(new Date(user.enrolled_on))
         : "—";
     byId("detail-permission").replaceChildren(permissionBadge(user));
-    byId("pending-permission-note").hidden = user.enrollment_status !== "pending_face";
+    const pending = user.enrollment_status === "pending_face";
+    byId("pending-permission-note").hidden = !pending;
+    byId("detail-command").textContent = user.enroll_command ?? "";
+    // Access levels belong to a face profile, so they can't be set until the face is enrolled.
+    byId("edit-permission").disabled = pending;
 
     directory.hidden = true;
     details.hidden = false;
@@ -239,4 +243,17 @@ actionForm.addEventListener("submit", async (event) => {
 
 search.addEventListener("input", renderRows);
 retry.addEventListener("click", () => loadUsers({ restoreFocus: true }));
+byId("sign-out").addEventListener("click", signOut);
+
+async function loadAdmin() {
+    try {
+        const admin = await fetchAdmin();
+        byId("admin-name").textContent = admin.name;
+        byId("admin-initials").textContent = initials(admin.name);
+    } catch {
+        // Keep the generic "Security administrator" label.
+    }
+}
+
+loadAdmin();
 loadUsers();

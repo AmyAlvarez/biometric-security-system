@@ -428,3 +428,44 @@ td.employee-id, .person .name, #preview-employee, #saved-name, #saved-id, #detai
     .detail-panel h2 { font-size: 18px; }
     .metric { overflow-wrap: anywhere; }
 }
+
+/* Administrator sign-in */
+.login-card { justify-content: flex-start; min-height: 0; }
+.login-card label { display: grid; gap: 6px; width: 100%; font-weight: 600; }
+.login-card input {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--ink);
+    font-weight: 500;
+}
+.login-card .save-error { width: 100%; color: #9c352d; background: #fff0ec; padding: 12px; border-radius: 8px; }
+.login-card .primary { width: 100%; justify-content: center; }
+
+/* Signed-in administrator in the sidebar */
+.sidebar-role { flex-wrap: wrap; }
+.sidebar-role .sign-out {
+    margin-left: auto;
+    min-height: 32px;
+    padding-inline: 10px;
+    border-color: var(--nav-active);
+    background: transparent;
+    color: var(--nav-text);
+    font-size: 12px;
+}
+.sidebar-role .sign-out:not(:disabled):hover { background: var(--nav-active); color: white; }
+
+/* Command that finishes face enrollment on the Pi */
+.enroll-command {
+    display: block;
+    margin-top: 6px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--nav);
+    color: white;
+    font: 500 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    overflow-wrap: anywhere;
+    user-select: all;
+}

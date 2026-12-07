@@ -23,8 +23,9 @@
             </button>
         </nav>
         <div class="sidebar-role">
-            <span class="role-initials" aria-hidden="true">SA</span>
-            Security administrator
+            <span id="admin-initials" class="role-initials" aria-hidden="true">SA</span>
+            <span id="admin-name">Security administrator</span>
+            <button id="sign-out" class="button sign-out" type="button">Sign out</button>
         </div>
     </aside>
 
@@ -98,7 +99,7 @@
                         <p id="directory-message" role="status"></p>
                         <button id="retry" class="button" type="button" hidden>Retry</button>
                     </div>
-                    <noscript><p class="directory-state">Enable JavaScript to load the demo directory.</p></noscript>
+                    <noscript><p class="directory-state">Enable JavaScript to load the user directory.</p></noscript>
                 </section>
             </section>
 
@@ -139,13 +140,16 @@
                         </div>
                         <div id="detail-permission"></div>
                     </div>
-                    <p id="pending-permission-note" hidden>Facial authentication requires a face profile at every access level.</p>
+                    <p id="pending-permission-note" hidden>
+                        Access levels need a face profile. Stop main.py on the Pi, run this from the project folder, then set the level here:
+                        <code id="detail-command" class="enroll-command"></code>
+                    </p>
                 </section>
 
                 <section class="panel detail-panel detail-row" aria-labelledby="remove-title">
                     <div>
                         <h2 id="remove-title">Remove user</h2>
-                        <p>Remove this user’s enrollment and resource permission.</p>
+                        <p>Deactivate this user and take away their lock access. Their access history is kept.</p>
                     </div>
                     <button id="remove-user" class="button danger" type="button">Remove user</button>
                 </section>
@@ -166,9 +170,11 @@
                 <div id="employee-step" class="enrollment-grid employee-grid">
                     <form id="employee-form" class="panel enrollment-panel">
                         <h2>Employee details</h2>
-                        <p>Enter the employee's name and unique ID.</p>
-                        <label>Full name<input name="name" maxlength="120" required></label>
-                        <label>Employee ID<input name="employee_id" maxlength="64" required></label>
+                        <p>Enter the employee's name, email, and unique ID.</p>
+                        <label>First name<input name="first_name" maxlength="50" autocomplete="off" required></label>
+                        <label>Last name<input name="last_name" maxlength="50" autocomplete="off" required></label>
+                        <label>Email<input name="email" type="email" maxlength="100" autocomplete="off" required></label>
+                        <label>Employee ID<input name="employee_id" maxlength="30" autocomplete="off" required></label>
                         <div class="enrollment-actions">
                             <button class="button" type="button" data-close-enrollment>Cancel</button>
                             <button class="button primary" type="submit">Continue to preview</button>
@@ -204,7 +210,7 @@
                     <aside class="panel enrollment-panel">
                         <span class="icon-box blue"><img src="/static/assets/enroll-face.svg" alt=""></span>
                         <h2>Preview only</h2>
-                        <p>The camera feed stays in this browser. This step saves only the employee’s name and ID.</p>
+                        <p>The camera feed stays in this browser. Saving adds the employee to the database; the face profile is captured afterwards with the lockbox camera on the Pi.</p>
                     </aside>
                 </div>
 
@@ -213,6 +219,10 @@
                     <h2 id="confirmation-title" tabindex="-1">Employee saved</h2>
                     <p><strong id="saved-name"></strong> · <span id="saved-id"></span></p>
                     <div id="saved-status" class="confirmation-status"></div>
+                    <p>
+                        To finish, stop main.py on the Pi and run this from the project folder. Then set an access level here.
+                        <code id="saved-command" class="enroll-command"></code>
+                    </p>
                     <div class="enrollment-actions">
                         <button class="button" type="button" data-close-enrollment>Back to users</button>
                     </div>

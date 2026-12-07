@@ -1,17 +1,20 @@
 from pathlib import Path
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.app.routes import auth, logs, users
+from backend.app.routes import admin, auth, logs, users
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+# Pages that depend on being signed in must be re-checked by the server on every visit.
+NO_STORE = {"Cache-Control": "no-store"}
 
 app = FastAPI(title="Biometric Security System API")
 
 # API routes
 app.include_router(auth.router)
+app.include_router(admin.router)
 app.include_router(users.router)
 app.include_router(logs.router)
 
@@ -25,9 +28,19 @@ def health():
 def home():
     return FileResponse(FRONTEND / "index.html")
 
+
+@app.get("/login/", include_in_schema=False)
+def login_page(request: Request):
+    if admin.has_session(request):
+        return RedirectResponse("/dashboard/", status_code=303, headers=NO_STORE)
+    return FileResponse(FRONTEND / "login" / "index.html", headers=NO_STORE)
+
+
 @app.get("/dashboard/", include_in_schema=False)
-def dashboard():
-    return FileResponse(FRONTEND / "dashboard" / "index.html")
+def dashboard(request: Request):
+    if not admin.has_session(request):
+        return RedirectResponse("/login/", status_code=303, headers=NO_STORE)
+    return FileResponse(FRONTEND / "dashboard" / "index.html", headers=NO_STORE)
 
 
 @app.get("/auth/", include_in_schema=False)

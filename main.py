@@ -33,6 +33,7 @@ MISS_LIMIT = 3
 STABLE_FRAMES = 3          # same result this many frames in a row before it counts as an attempt
 RETRY_DENIED_S = 5         # a denied person still in view is checked again (and counted again) this often
 UNKNOWN_HOLD_S = 2.0       # a granted person who briefly reads as "unknown" is ignored for this long
+LEVELS_CHECK_S = 2.0       # how often to look for access-level changes made on the dashboard
 bridge = None
 reader = None
 camera = None
@@ -56,6 +57,8 @@ NOTHING = object()
 decided = NOTHING          # identity of the last attempt, NOTHING if nobody is in front of the camera
 decided_granted = False
 decided_at = 0.0
+levels_mtime = None
+last_levels_check = 0.0
 
 def build_lock_taken():
     probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -228,6 +231,40 @@ def load_faces():
     missing = [name for name in profiles if name not in user_ids]
     print("Loaded " + str(len(profiles)) + " face profile(s)" + (", missing user IDs for: " + ", ".join(missing) if missing else ""))
 
+def file_mtime(path):
+    try:
+        return path.stat().st_mtime_ns
+    except FileNotFoundError:
+        return None
+
+def reload_levels():
+    # The dashboard edits levels.json while this runs. If the level of the person in front of the
+    # camera changed, close the locks (if they were open) and treat them as a new attempt.
+    global levels, levels_mtime, last_levels_check
+    if time.time() - last_levels_check < LEVELS_CHECK_S:
+        return
+    last_levels_check = time.time()
+    mtime = file_mtime(LEVELS_FILE)
+    if levels_mtime is None:
+        levels_mtime = mtime
+        return
+    if mtime == levels_mtime:
+        return
+    try:
+        new_levels = json.loads(LEVELS_FILE.read_text()) if mtime is not None else {}
+    except (OSError, ValueError):
+        return   # caught mid-write; try again next time
+    levels_mtime = mtime
+    old_levels, levels = levels, new_levels
+    print("Access levels reloaded")
+    if decided is NOTHING or decided is None:
+        return
+    if old_levels.get(decided, NO_ACCESS) != levels.get(decided, NO_ACCESS):
+        print(decided + "'s access level changed, checking again")
+        if decided_granted:
+            close_locks()
+        reset_decision()
+
 def detect():
     # Returns (name or None, access level, whether a face was seen) for one camera frame.
     vector = extractor.extract(webcam.capture())
@@ -282,6 +319,7 @@ def run():
     start()
     while(1):
         try:
+            reload_levels()
             process(*detect())
 
             reply = send("CLOCK", camera)

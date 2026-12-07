@@ -7,5 +7,6 @@ numpy
 pymysql
 python-dotenv
 email-validator
+bcrypt
 pytest
 httpx2
