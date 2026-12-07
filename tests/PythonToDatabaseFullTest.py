@@ -176,6 +176,7 @@ def refresh_locks(count):
 
     if reply != "NONE":
         for entry in reply.split(","):
+            print(reply)
             pin, level = entry.split(":")
             locks[int(pin)] = int(level)
     
