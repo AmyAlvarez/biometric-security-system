@@ -228,6 +228,9 @@ while(1):
 while(1):
     try:
         if level_changes < LEVEL_CHANGES and time.time() - last_level_change >= LEVEL_CHANGE_INTERVAL:
+            if level_changes == 0:
+                print(send("PULLLOG", "EMP004", "Ayoung6192"))
+            
             last_level_change = time.time()
 
             if current_level==1:
@@ -240,9 +243,9 @@ while(1):
             level_changes += 1
         else:
             if level_changes < LEVEL_CHANGES and not(hasRunUserTests):
-                print("runing:")
-                print(send("NEWUSER", "EMP004", "Ayoung6192", "Billy", "Bob", "billy@gmail.edu", "ID 123456"))
-                print("ran")
+                print(send("PULLLOG", "EMP004", "Ayoung6192"))
+                ## print(send("NEWUSER", "EMP004", "Ayoung6192", "Billy", "Bob", "billy@gmail.edu", "EMP101"))
+                ## print(send("NEWUSER", "EMP004", "Ayoung6192", "Billy", "Bob", "billy@gmail.edu", "EMP101"))
                 hasRunUserTests = True
 
 

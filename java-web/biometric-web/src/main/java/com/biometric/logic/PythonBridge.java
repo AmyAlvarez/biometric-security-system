@@ -155,6 +155,24 @@ public class PythonBridge implements Runnable
 				case "NEWUSER":
 					return (new NewUserRequest(cmd[1], cmd[2], cmd[3], cmd[4], cmd[5], cmd[6]).Execute());
 
+				case "PULLLOG":
+					return (new InformationRequest(cmd[1], cmd[2], InfoType.LOG).Execute());
+
+				case "PULLUSERS":
+					return (new InformationRequest(cmd[1], cmd[2], InfoType.USERS).Execute());
+
+				case "PULLLOCKS":
+					return (new InformationRequest(cmd[1], cmd[2], InfoType.LOCKS_STATUS).Execute());
+
+				case "CHANGEPASSWORD":
+					return (new CredentialsChange(cmd[1], cmd[2], cmd[3], cmd[4], CredentialsChangeType.PASSWORD_UPDATE).Execute());
+
+				case "CHANGEUSERNAME":
+					return (new CredentialsChange(cmd[1], cmd[2], cmd[3], cmd[4], CredentialsChangeType.USERNAME_UPDATE).Execute());
+
+				case "CHANGERNAME":
+					return (new CredentialsChange(cmd[1], cmd[2], cmd[3], cmd[4], CredentialsChangeType.NAME_UPDATE).Execute());
+
 				case "SHUTDOWN":
 					// Shuts down the java Python Bridge serever
 					return "OK";
