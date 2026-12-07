@@ -12,7 +12,7 @@ users and review access logs through a web dashboard.
    dashboard on port 8080, and it listens on port 5050 for messages from `main.py`
    (`ACCESS`, `UPDATE`, `CLOCK`). For each attempt it checks the user's permissions in MySQL,
    enforces the lockout after too many failures, writes to `access_logs` and drives the lock.
-3. **Lock Hardware.** 
+3. **Lock Hardware.** Uses a 12V lock-style cabinet solenoid and a MOSFET switch module on GPIO17 (physical pin 11). Uses red and green LEDs, along with a buzzer for the door. The wiring is in `hardware/wiring/README.md`
    
 
 ## Setup
