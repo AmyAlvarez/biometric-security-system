@@ -7,9 +7,7 @@ users and review access logs through a web dashboard.
 
 1. **Computer vision (Python).** `main.py` reads frames from the webcam, finds the face with
    YuNet, turns it into a feature vector with SFace and compares it against the enrolled faces
-   in `data/faces/`. It also checks image quality (too dark, too far, two people, covered face,
-   and so on) and shows a status screen with the live feed and a banner like ACCESS GRANTED or
-   LOCKED OUT.
+   in `data/faces/`. 
 2. **Access control and web app (Java, Spring Boot).** It runs the web
    dashboard on port 8080, and it listens on port 5050 for messages from `main.py`
    (`ACCESS`, `UPDATE`, `CLOCK`). For each attempt it checks the user's permissions in MySQL,
