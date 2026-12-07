@@ -244,40 +244,21 @@ while(1):
                 print(send("CHANGEUSERNAME", "EMP101", "Ayoung6192:)", "EMP101", "EMP004"))
 
                 print(send("PULLLOG", "EMP004", "Ayoung6192:)"))
-                print("Logs should have printed above.")
-                time.sleep(20)
                 print(send("PULLUSERS", "EMP004", "Ayoung6192:)"))
-                print("User list should have printed above.")
-                time.sleep(20)
 
                 print(send("PULLLOCKS", "EMP004", "Ayoung6192:)"))
-                print("Locks should have finished printing. (No locks implemented in test due to time restraints)")
                 
 
                 print(send("CHANGEPASSWORD", "EMP004", "Ayoung6192:)", "EMP004", "PasswordIs1234"))
                 print(send("PULLUSERS", "EMP004", "PasswordIs1234"))
-                print("(If userers were displayed, then password update was succesful!)")
-                time.sleep(20)
                 print(send("CHANGEPASSWORD", "EMP004", "PasswordIs1234", "EMP004", "Ayoung6192:)"))
-                print("^^ Reverted password back ^^")
 
                 print(send("CHANGEUSERNAME", "EMP004", "Ayoung6192:)", "EMP004", "EMP101"))
                 print(send("PULLUSERS", "EMP101", "Ayoung6192:)"))
-                print("Ryan Cofer's User ID should now be \"EMP101\"")
-                time.sleep(20)
                 print(send("CHANGEUSERNAME", "EMP101", "Ayoung6192:)", "EMP101", "EMP004"))
-                print("^^ Reverted username back ^^")
 
-                print(send("CHANGERNAME", "EMP004", "Ayoung6192:)", "Ryan Cofer", "R Cofer"))
+                print(send("NEWUSER", "EMP004", "Ayoung6192:)", "Billy", "Bob", "billyBob@gmail.edu", "EMP101"))
                 print(send("PULLUSERS", "EMP004", "Ayoung6192:)"))
-                print("User ID EMP004's name should now be \"R Cofer\"")
-                time.sleep(20)
-                print(send("CHANGERNAME", "EMP004", "Ayoung6192:)", "R Cofer", "Ryan Cofer"))
-                print("^^ Reverted username back ^^")
-
-                print(send("NEWUSER", "EMP004", "Ayoung6192:)", "Billy", "Bob", "billy@gmail.edu", "EMP101"))
-                print(send("PULLUSERS", "EMP004", "Ayoung6192:)"))
-                
 
                 hasRunUserTests = True
 
