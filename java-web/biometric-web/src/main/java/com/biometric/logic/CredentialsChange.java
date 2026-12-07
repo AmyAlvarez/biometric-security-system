@@ -1,6 +1,6 @@
 package com.biometric.logic;
 
-// Credentials change objects are generated whenever a  user wants to update a database user's username, passcode, or password.
+// CredentialsChange objects are generated whenever a  user wants to update a database user's username, passcode, or password.
 // Each of these updates can only be done seperately (May not be done all at once)
 public class CredentialsChange extends Request
 {
