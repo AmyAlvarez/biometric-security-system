@@ -13,7 +13,7 @@ JAVA_LOG = Path(__file__).resolve().parent / "java.log"
 JAVA_START_TIMEOUT = 60
 RECONNECT_GRACE = 30
 REPLY_TIMEOUT = 5
-LEVEL_CHANGE_INTERVAL = 10
+LEVEL_CHANGE_INTERVAL = 5
 LEVEL_CHANGES = 10
 BUILD_LOCK_PORT = 5051
 
@@ -241,7 +241,8 @@ while(1):
             level_changes += 1
         else:
             if level_changes == LEVEL_CHANGES and not(hasRunUserTests):
-                print(send("CHANGEPASSWORD", "EMP004", "PasswordIs1234", "EMP004", "Ayoung6192:)"))
+                print(send("CHANGEUSERNAME", "EMP101", "Ayoung6192:)", "EMP101", "EMP004"))
+
                 print(send("PULLLOG", "EMP004", "Ayoung6192:)"))
                 print("Logs should have printed above.")
                 ## time.sleep(20)
@@ -260,14 +261,14 @@ while(1):
                 print("^^ Reverted password back ^^")
 
                 print(send("CHANGEUSERNAME", "EMP004", "Ayoung6192:)", "EMP004", "EMP101"))
-                print(send("PULLUSERS", "EMP101", "PasswordIs1234"))
+                print(send("PULLUSERS", "EMP101", "Ayoung6192:)"))
                 print("Ryan Cofer's User ID should now be \"EMP101\"")
                 ## time.sleep(20)
-                print(send("CHANGEUSERNAME", "EMP101", "PasswordIs1234", "EMP101", "EMP004"))
+                print(send("CHANGEUSERNAME", "EMP101", "Ayoung6192:)", "EMP101", "EMP004"))
                 print("^^ Reverted username back ^^")
 
-                print(send("CHANGERNAME", "EMP004", "PasswordIs1234", "EMP004", "R Cofer"))
-                print(send("PULLUSERS", "EMP101", "PasswordIs1234"))
+                print(send("CHANGERNAME", "EMP004", "Ayoung6192:)", "EMP004", "R Cofer"))
+                print(send("PULLUSERS", "EMP004", "Ayoung6192:)"))
                 print("User ID EMP004's name should now be \"R Cofer\"")
                 ## time.sleep(20)
                 print(send("CHANGERNAME", "EMP004", "PasswordIs1234", "EMP004", "Ryan Cofer"))
