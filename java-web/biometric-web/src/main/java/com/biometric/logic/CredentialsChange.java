@@ -8,7 +8,7 @@ public class CredentialsChange extends Request
     private final String field1;
     private final String field2;
 
-    //Declares what type of change we will be implementing (for a full list of available otions view CredentialsChangeType.java)
+    // Declares what type of change we will be implementing (for a full list of available otions view CredentialsChangeType.java)
     private final CredentialsChangeType changeRequested;
 
     // Generate a CredentialsChange to modify existing database info on passwords, employee IDs, or usernames.

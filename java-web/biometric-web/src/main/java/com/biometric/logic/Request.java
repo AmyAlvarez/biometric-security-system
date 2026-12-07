@@ -1,11 +1,15 @@
 package com.biometric.logic;
 
+// A template class for all subclass requests
 abstract class Request
 {
+	// Stores the admin credentials for validation 
 	private String currentUsername, currentPassword;
 	
+	// Generated with every new Request subclass to help validate the request 
 	public Request(String username, String password)
 	{
+		// Stores info locally
 		currentUsername = username;
 		currentPassword = password;
 	}	
@@ -20,5 +24,6 @@ abstract class Request
 			&& GlobalFlags.passwords.verifyEmployeePassword(currentUsername, currentPassword);
 	}
 
+	// Prototype method for executing each of the subclass request
 	public abstract String Execute();
 }
