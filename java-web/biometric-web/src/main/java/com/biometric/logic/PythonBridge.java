@@ -152,6 +152,9 @@ public class PythonBridge implements Runnable
 					// ADDLOCK <camera> <pin> <level> <key>: restore a known lock, authorized by the camera key
 					return camera(cmd[1]).restoreLock(Integer.parseInt(cmd[2]), Integer.parseInt(cmd[3]), cmd.length > 4 ? cmd[4] : null);
 				
+				case "ADDUSER":
+					return (new NewUserRequest(cmd[2], cmd[3], cmd[4], cmd[5], cmd[6], cmd[7]).Execute());
+
 				case "SHUTDOWN":
 					// Shuts down the java Python Bridge serever
 					return "OK";
