@@ -27,7 +27,7 @@ public class NewLockRequest extends Request
 	public String Execute()
 	{
 		// Validates that the associated camera exists
-        if (GlobalFlags.interfaces.size() < interfaceSelected)
+        if (GlobalFlags.interfaces.size() > interfaceSelected)
         {
             // We have been unable to find selected camera
             return "Error associated camera does not exist!";
