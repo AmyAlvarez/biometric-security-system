@@ -4,6 +4,7 @@ Uses an in-memory SQLite copy of the tables involved (no MySQL needed) and a tem
 data/ folder in place of the Pi's face files.
 """
 
+import asyncio
 import json
 
 import bcrypt
@@ -16,8 +17,9 @@ from sqlalchemy.pool import StaticPool
 
 from backend.app.database.db import get_db
 from backend.app.main import app
-from backend.app.routes import admin
-from backend.app.services import face_registry
+from backend.app.routes import admin, pi
+from backend.app.services import face_enrollment, face_registry, spring_admin
+from computer_vision import camera_handoff
 
 PASSWORD = "correct-horse-battery"
 
@@ -92,6 +94,11 @@ def levels():
 def test_dashboard_requires_admin(client):
     assert client.get("/users").status_code == 401
     assert client.get("/logs").status_code == 401
+    assert client.get("/pi/status").status_code == 401
+    assert client.get("/pi/camera/0/frame").status_code == 401
+    assert client.put("/pi/cameras/0/locks/17/level", json={"level": 2}).status_code == 401
+    assert client.post("/pi/cameras/0/lockout/clear").status_code == 401
+    assert client.get("/pi/terminal/status").status_code == 403
     page = client.get("/dashboard/", follow_redirects=False)
     assert page.status_code == 303 and page.headers["location"] == "/login/"
     log_page = client.get("/dashboard/logs/", follow_redirects=False)
@@ -104,6 +111,30 @@ def test_only_administrators_with_the_right_password_sign_in(client):
     assert wrong.status_code == not_admin.status_code == 401
     assert sign_in(client).json() == {"name": "Amy Alvarez", "employee_id": "0001"}
     assert client.get("/admin/me").json()["name"] == "Amy Alvarez"
+
+
+def test_employee_details_check_reports_duplicates_without_creating_users(client):
+    sign_in(client)
+    details = {"first_name": "Test", "last_name": "Employee", "email": "new@my.fit.edu", "employee_id": "0004"}
+    duplicate = client.post("/users/check", json=details)
+    assert duplicate.status_code == 409 and "employee ID" in duplicate.json()["detail"]
+    assert client.post("/users/check", json={**details, "employee_id": "NEW_1"}).status_code == 204
+    assert "NEW_1" not in {user["employee_id"] for user in client.get("/users").json()}
+
+
+def test_pi_status_labels_attempts_for_the_selected_camera(client, monkeypatch):
+    sign_in(client)
+
+    def status_from_java(method, path):
+        assert (method, path) == ("GET", "pi?admin_user_id=1")
+        return {"cameras": [{"id": 0, "recentAttempts": [{"userId": 9, "result": "GRANTED"}]}],
+                "availablePins": [], "simulated": True}
+
+    monkeypatch.setattr(pi, "controller", status_from_java)
+    response = client.get("/pi/status")
+    assert response.status_code == 200
+    attempt = response.json()["cameras"][0]["recentAttempts"][0]
+    assert attempt["name"] == "Equento Ruch" and attempt["employeeId"] == "0004"
 
 
 def test_repeated_failed_sign_ins_are_blocked(client):
@@ -140,9 +171,63 @@ def test_pending_users_get_a_level_only_after_face_enrollment(client):
     assert "Tyler" not in json.dumps(levels())
 
 
-def test_new_users_are_saved_as_pending(client):
+def test_face_enrollment_streams_for_an_active_pending_employee(client, monkeypatch):
+    url = "/employees/11/face-enrollment"
+    assert client.post(url).status_code == 401
+    sign_in(client)
+    assert client.post("/employees/9/face-enrollment").status_code == 409
+    assert client.post("/employees/9999/face-enrollment").status_code == 404
+
+    monkeypatch.setenv("LOCAL_PI_SIMULATION", "1")
+
+    async def capture(user_id):
+        assert user_id == 11
+        yield face_enrollment.event("progress", samples=3, total=5)
+        yield face_enrollment.event("complete")
+
+    monkeypatch.setattr(face_enrollment, "capture", capture)
+    response = client.post(url)
+    assert response.headers["content-type"].startswith("application/x-ndjson")
+    assert [json.loads(line) for line in response.text.splitlines()] == [
+        {"state": "progress", "samples": 3, "total": 5}, {"state": "complete"},
+    ]
+
+
+def test_failed_enrollment_releases_the_pause_request(tmp_path, monkeypatch):
+    monkeypatch.setattr(camera_handoff, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(camera_handoff, "ENROLLMENT_REQUEST", tmp_path / "enrollment.lock")
+
+    async def fail_capture(user_id):
+        assert camera_handoff.enrollment_requested()
+        yield face_enrollment.event("error", message="Test capture failure")
+
+    async def collect():
+        return [json.loads(line) async for line in face_enrollment.capture(11)]
+
+    monkeypatch.setattr(face_enrollment, "run_capture", fail_capture)
+    assert asyncio.run(collect())[-1]["state"] == "error"
+    assert not camera_handoff.enrollment_requested()
+
+
+def test_new_users_are_saved_by_java_as_pending(client, monkeypatch):
     sign_in(client)
     new = {"first_name": "Gustavo", "last_name": "Chazan", "email": "gus@my.fit.edu", "employee_id": "0003"}
+
+    def save_from_java(employee, admin_user_id):
+        assert employee == new
+        assert admin_user_id == 1
+        db_provider = app.dependency_overrides[get_db]()
+        db = next(db_provider)
+        try:
+            db.execute(text("""
+                INSERT INTO users (first_name, last_name, email, employee_id)
+                VALUES (:first_name, :last_name, :email, :employee_id)
+            """), employee)
+            db.commit()
+        finally:
+            db_provider.close()
+
+    monkeypatch.setattr(spring_admin, "add_employee", save_from_java)
     response = client.post("/users", json=new)
     assert response.status_code == 201
     user = response.json()
@@ -156,15 +241,88 @@ def test_new_users_are_saved_as_pending(client):
     assert "email" in duplicate_email.json()["detail"]
 
 
-def test_removing_a_user_deactivates_them_and_clears_their_level(client):
+def test_java_connection_failure_leaves_directory_unchanged(client, monkeypatch):
+    sign_in(client)
+    monkeypatch.setenv("ADMIN_INTEGRATION_KEY", "test-admin-key")
+
+    def unavailable(*args, **kwargs):
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(spring_admin.HTTPConnection, "request", unavailable)
+    employee = {"first_name": "New", "last_name": "Employee", "email": "new@my.fit.edu", "employee_id": "TEST-1"}
+    invalid = client.post("/users", json={**employee, "employee_id": "INVALID ID"})
+    assert invalid.status_code == 422
+    response = client.post("/users", json=employee)
+    assert response.status_code == 503
+    assert "Couldn't reach Java" in response.json()["detail"]
+    assert employee["employee_id"] not in {user["employee_id"] for user in client.get("/users").json()}
+
+
+def test_employee_edit_uses_internal_id_and_keeps_face_profile(client, monkeypatch):
+    edit = {"first_name": "Equento James", "last_name": "Ruch", "employee_id": "EDIT-9"}
+    assert client.patch("/employees/9", json=edit).status_code == 401
+    sign_in(client)
+
+    def edit_from_java(user_id, details, admin_user_id):
+        assert user_id == 9 and admin_user_id == 1
+        assert details == edit
+        db_provider = app.dependency_overrides[get_db]()
+        db = next(db_provider)
+        try:
+            db.execute(text("""
+                UPDATE users SET first_name = :first_name, last_name = :last_name, employee_id = :employee_id
+                WHERE user_id = :user_id
+            """), {**details, "user_id": user_id})
+            db.commit()
+        finally:
+            db_provider.close()
+
+    monkeypatch.setattr(spring_admin, "edit_employee", edit_from_java)
+    response = client.patch("/employees/9", json=edit)
+    assert response.status_code == 200
+    updated = response.json()
+    assert updated["user_id"] == 9 and updated["employee_id"] == "EDIT-9"
+    assert updated["first_name"] == "Equento James" and updated["last_name"] == "Ruch"
+    assert updated["enrollment_status"] == "enrolled" and updated["access_level"] == "level_1"
+
+
+def test_removing_a_user_deactivates_them_and_retires_their_face(client):
     sign_in(client)
     assert client.delete("/users/0004").status_code == 204
     assert "0004" not in [user["employee_id"] for user in client.get("/users").json()]
     assert levels()["Equento"] == 0
+    assert 9 not in face_registry.enrolled_faces()
+    assert 9 not in face_registry.registered_user_ids()
+    assert list((face_registry.DATA_DIR / "retired-faces").glob("9-*.npy"))
     reuse = client.post("/users", json={
         "first_name": "E", "last_name": "R", "email": "new@my.fit.edu", "employee_id": "0004",
     })
     assert reuse.status_code == 409 and "removed user" in reuse.json()["detail"]
+
+
+def test_enrollment_retires_profiles_from_earlier_removals(client, monkeypatch):
+    sign_in(client)
+    db_provider = app.dependency_overrides[get_db]()
+    db = next(db_provider)
+    try:
+        db.execute(text("UPDATE users SET is_active = 0 WHERE user_id = 9"))
+        db.commit()
+    finally:
+        db_provider.close()
+
+    async def capture(user_id):
+        assert user_id == 11
+        assert not (face_registry.faces_dir() / "Equento.npy").exists()
+        assert 9 not in face_registry.registered_user_ids()
+        assert levels()["Equento"] == 0
+        assert (face_registry.faces_dir() / "Ryan.npy").is_file()
+        yield face_enrollment.event("complete")
+
+    monkeypatch.delenv("LOCAL_PI_SIMULATION", raising=False)
+    monkeypatch.setattr(face_enrollment, "capture", capture)
+    response = client.post("/employees/11/face-enrollment")
+    assert response.status_code == 200
+    assert json.loads(response.text)["state"] == "complete"
 
 
 def test_admins_cannot_remove_themselves(client):

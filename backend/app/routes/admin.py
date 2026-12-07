@@ -74,11 +74,15 @@ def _find_admin(db, employee_id):
     ).mappings().first()
 
 
-def _still_admin(db, user_id):
+def _active_admin(db, user_id):
+    # The session uses the internal user ID, which stays the same if the employee ID changes.
     return db.execute(
-        text(f"SELECT 1 FROM users AS u WHERE u.user_id = :user_id AND {_ADMIN_CHECK}"),
+        text(f"""
+            SELECT u.employee_id, u.first_name, u.last_name
+            FROM users AS u WHERE u.user_id = :user_id AND {_ADMIN_CHECK}
+        """),
         {"user_id": user_id},
-    ).first() is not None
+    ).mappings().first()
 
 
 def has_session(request: Request):
@@ -99,13 +103,19 @@ def require_admin(request: Request, db: Session = Depends(get_db)):
             del _sessions[token]
             session = None
     # An admin who was removed or lost the Administrator permission is signed out right away.
-    if session is not None and not _still_admin(db, session["user_id"]):
-        with _lock:
-            _sessions.pop(token, None)
-        session = None
     if session is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign in as an administrator.")
-    return session
+    admin = _active_admin(db, session["user_id"])
+    if admin is None:
+        with _lock:
+            _sessions.pop(token, None)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign in as an administrator.")
+    return {
+        # Use the latest name and employee ID so edits also appear in the signed-in profile.
+        **session,
+        "employee_id": admin["employee_id"],
+        "name": f"{admin['first_name']} {admin['last_name']}".strip(),
+    }
 
 
 @router.post("/login")

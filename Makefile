@@ -16,6 +16,9 @@ endif
 
 HOST ?= 127.0.0.1
 PORT ?= 8000
+SIM_DEFAULT_LOCK ?= 1
+
+FASTAPI = $(PYTHON) -m uvicorn backend.app.main:app --host $(HOST) --port $(PORT)
 
 define N # To add blank line
 
@@ -32,6 +35,10 @@ help:
 	$(info venv     Creates a virtual environment)
 	$(info deps     Installs necessary dependencies from requirements.txt)
 	$(info run      Runs FastAPI with reload. HOST=127.0.0.1 PORT=8000)
+	$(info run-all  Builds and runs Spring Boot and FastAPI together)
+	$(info setup-local Checks the prerequisites for running the Pi software locally)
+	$(info models   Downloads the OpenCV face models into computer_vision/models)
+	$(info run-pi-sim Runs both websites and webcam recognition with simulated GPIO)
 	$(info test     Run pytest with the selected python)
 	$(info clean    Removes cache folders, such as pycache or pytest_cache)
 	$(info $NSetup order: make venv -> activate venv -> make deps -> make run)
@@ -59,7 +66,21 @@ deps:
 # Start FastAPI
 .PHONY: run
 run:
-	$(PYTHON) -m uvicorn backend.app.main:app --reload --host $(HOST) --port $(PORT)
+	$(FASTAPI) --reload
+
+
+.PHONY: setup-local models
+setup-local:
+	$(PYTHON) -m scripts.check_local_setup
+
+models:
+	$(PYTHON) computer_vision/models/download_models.py
+
+
+# Python handles environment loading and child processes on Windows, Linux, and macOS.
+.PHONY: run-all run-pi-sim
+run-all run-pi-sim:
+	$(PYTHON) -m scripts.run_local $@ --host "$(HOST)" --port "$(PORT)" --sim-default-lock "$(SIM_DEFAULT_LOCK)"
 
 
 # Run pytest

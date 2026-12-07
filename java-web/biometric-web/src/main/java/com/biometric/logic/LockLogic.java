@@ -1,5 +1,7 @@
 package com.biometric.logic;
 
+import java.util.ArrayList;
+import java.util.List;
 // Vectors allows us to generate and control several locks at once
 import java.util.Vector;
 
@@ -76,6 +78,36 @@ public class LockLogic
 		// Returns that no solenoids are open
 		return false;
 	}
+
+    // Close the lock when the required level changes and update its state in MySQL.
+    public boolean changeRequiredLevel(int pin, int level) {
+        int index = lockPins.indexOf(pin);
+        if (index < 0) {
+            return false;
+        }
+        if (lockAccessLevel.get(index) != level) {
+            locks.get(index).close();
+            if (status.get(index) != LockStatus.BROKEN) {
+                status.set(index, LockStatus.CLOSED);
+            }
+            lockAccessLevel.set(index, level);
+            updateDatabase();
+        }
+        return true;
+    }
+
+    public record Snapshot(int pin, int level, String state) {}
+
+    // Resolve the dashboard state from the current lock output and any recorded fault.
+    public List<Snapshot> snapshot() {
+        List<Snapshot> result = new ArrayList<>(lockCount);
+        for (int i = 0; i < lockCount; i++) {
+            String state = status.get(i) == LockStatus.BROKEN
+                    ? "BROKEN" : (locks.get(i).isOpen() ? "UNLOCKED" : "LOCKED");
+            result.add(new Snapshot(lockPins.get(i), lockAccessLevel.get(i), state));
+        }
+        return result;
+    }
 
 	// Returns the current number of locks stored under this camera
 	public int getLockCount()

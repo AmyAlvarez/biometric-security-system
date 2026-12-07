@@ -358,38 +358,28 @@ td.employee-id, .person .name, #preview-employee, #saved-name, #saved-id, #detai
 }
 
 .enrollment-actions .primary { margin-left: auto; }
-.camera-preview {
-    position: relative;
-    display: grid;
-    place-items: center;
-    min-height: 280px;
-    overflow: hidden;
-    border-radius: 10px;
-    background: var(--nav);
-    color: white;
-}
-
-.camera-preview video { display: block; width: 100%; height: 280px; object-fit: contain; }
-.camera-label {
-    position: absolute;
-    top: 14px;
-    left: 14px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    border-radius: 7px;
-    padding: 6px 10px;
-    background: var(--nav-active);
-    font-size: 12px;
-}
-
-.camera-placeholder { display: grid; justify-items: center; gap: 12px; text-align: center; }
+/* The progress element is updated by enrollment.js as sample counts arrive. */
+#capture-progress { width: 100%; accent-color: var(--blue); }
+/* Layout for the Pi view and Locks pages. The camera frame also styles the home preview. */
+.pi-page, .pi-panels, .pi-facts { display: grid; gap: 18px; }
+.pi-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); gap: 16px; align-items: start; }
+.pi-page select { padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: white; color: var(--ink); }
+.pi-camera { display: grid; place-items: center; aspect-ratio: 4 / 3; background: var(--nav); border-radius: 10px; overflow: hidden; }
+.detail-panel .pi-camera p { color: white; padding: 12px; text-align: center; }
+.pi-camera img { width: 100%; height: 100%; object-fit: contain; }
+.pi-locked-out { color: #9c352d; font-weight: 700; }
+/* The home page uses the same camera frame at a smaller maximum width. */
+.terminal-camera { width: min(100%, 480px); }
+.terminal-camera p { color: white; padding: 12px; text-align: center; }
+.terminal-facts { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: center; }
+@media (max-width: 900px) { .pi-layout { grid-template-columns: minmax(0, 1fr); } }
 .enrollment-panel .save-error { color: #9c352d; background: #fff0ec; padding: 12px; border-radius: 8px; }
 .confirmation-panel { width: min(100%, 640px); }
 .confirmation-panel .icon-box { width: 48px; height: 48px; }
 .confirmation-status { display: flex; flex-wrap: wrap; gap: 8px; }
 
-#user-action {
+/* Share the existing user-action dialog styling with the employee edit form. */
+:is(#user-action, #edit-employee-dialog) {
     width: min(520px, calc(100% - 32px));
     padding: 0;
     border: 1px solid var(--line);
@@ -398,7 +388,7 @@ td.employee-id, .person .name, #preview-employee, #saved-name, #saved-id, #detai
     overflow-wrap: anywhere;
 }
 
-#user-action::backdrop { background: rgb(16 27 50 / 46%); }
+:is(#user-action, #edit-employee-dialog)::backdrop { background: rgb(16 27 50 / 46%); }
 .button.danger { color: #9c352d; }
 .button.primary.remove-confirm { background: #a6372d; border-color: #a6372d; }
 .button.primary.remove-confirm:not(:disabled):hover { background: #852921; }
