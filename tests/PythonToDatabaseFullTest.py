@@ -210,8 +210,7 @@ def run_lock_updates(level):
     
     reply = send("ACCESS", camera, key, 1, level)
 
-    if reply == "Success" or reply == "Error already at this access level!":
-        current_level = level
+    current_level = level
 
     print("Camera " + camera + " access level " + str(level) + ": " + reply)
 
