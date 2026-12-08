@@ -224,6 +224,9 @@ while(1):
         print("Lost connection during setup, retrying...")
         time.sleep(1)
 
+send("ADDLOCK", camera, 17, 1, key)
+send("ADDLOCK", camera, 21, 0, key)
+
 while(1):
     try:
         if level_changes < LEVEL_CHANGES and time.time() - last_level_change >= LEVEL_CHANGE_INTERVAL:
